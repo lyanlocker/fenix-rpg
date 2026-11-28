@@ -74,7 +74,7 @@ export default function AnomalyOverlay({
           />
         )}
         {s && layers.includes("indicio") && (
-          <ActDarkness key={effect.id} strength={s.intensity} />
+          <ActDarkness key={"dark-" + effect.id} strength={s.intensity} />
         )}
         {s && (
           <div key={effect.id} className="act-film">
