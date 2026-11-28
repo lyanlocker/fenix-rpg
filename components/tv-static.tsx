@@ -14,7 +14,7 @@ export default function TvStatic() {
     if (!ink) return;
     const image = ink.createImageData(tile.width, tile.height);
     for (let i = 0; i < image.data.length; i += 4) {
-      const grain = Math.floor(Math.random() * 256);
+      const grain = Math.round(128 + (Math.random() - 0.5) * 325);
       image.data[i] = image.data[i + 1] = image.data[i + 2] = grain;
       image.data[i + 3] = 255;
     }

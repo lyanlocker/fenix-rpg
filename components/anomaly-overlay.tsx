@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import ActDarkness from "./act-darkness";
 import TvStatic from "./tv-static";
 import type { Delivery } from "@/lib/act-two";
 export default function AnomalyOverlay({
@@ -45,10 +46,6 @@ export default function AnomalyOverlay({
 
   const s = effect?.settings;
   const layers = s?.effects ?? (s ? [s.preset] : []);
-  const darkness = Math.max(
-    theme,
-    layers.includes("indicio") ? (s?.intensity ?? 0) : 0,
-  );
   const style = { "--act-strength": s?.intensity ?? theme } as CSSProperties;
   return createPortal(
     <>
@@ -69,12 +66,15 @@ export default function AnomalyOverlay({
         data-position={s?.position}
         style={style}
       >
-        {darkness > 0 && (
+        {theme > 0 && (
           <div
             className="act-stain"
             aria-hidden="true"
-            style={{ "--act-strength": darkness } as CSSProperties}
+            style={{ "--act-strength": theme } as CSSProperties}
           />
+        )}
+        {s && layers.includes("indicio") && (
+          <ActDarkness key={effect.id} strength={s.intensity} />
         )}
         {s && (
           <div key={effect.id} className="act-film">
