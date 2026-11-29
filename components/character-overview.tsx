@@ -5,7 +5,7 @@ import { attributeNames } from "@/lib/creation";
 import { conditionByName } from "@/lib/conditions";
 import {
   attributes,
-  accessoryDefenseBonus,
+  agentDefense,
   skillAttributes,
   skillBonus,
   effectiveAttributes,
@@ -141,20 +141,14 @@ export default function CharacterOverview({
             <Shield size={16} />
             <span>Defesa</span>
             <strong>
-              {10 +
-                effective.AGI +
-                agent.defenseBonus +
-                accessoryDefenseBonus(agent)}
+              {agentDefense(agent)}
             </strong>
           </div>
           <div>
             <Move size={16} />
             <span>Esquiva</span>
             <strong>
-              {10 +
-                effective.AGI +
-                agent.defenseBonus +
-                accessoryDefenseBonus(agent) +
+              {agentDefense(agent) +
                 skillBonus(agent, "Reflexos").total}
             </strong>
           </div>

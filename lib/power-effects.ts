@@ -1,7 +1,8 @@
+import { protectionStats } from "./sheet-passives";
 import {
   effectiveAttributes,
   skillAttributes,
-  accessoryDefenseBonus,
+  agentDefense,
   maximums,
   type Agent,
   type Attribute,
@@ -285,12 +286,11 @@ export function attributeForAttack(
 export function combatDefense(
   a: Agent,
   e: Encounter,
-  p: Pick<Participant, "id" | "defense">,
+  p: Pick<Participant, "id" | "defense" | "protectionDefenseAtJoin">,
 ) {
   const modifiers = powerContributions(a, e, p);
   const base =
-    p.defense ??
-    10 + effectiveAttributes(a).AGI + a.defenseBonus + accessoryDefenseBonus(a);
+    p.defense === undefined ? agentDefense(a) : p.defense + protectionStats(a).defense - (p.protectionDefenseAtJoin || 0);
   return (
     base +
     fixedBonus(modifiers, "defense", a) +

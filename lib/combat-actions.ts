@@ -1,3 +1,4 @@
+import { learned, protectionType } from "./sheet-passives";
 import {
   powerRule,
   configuredPowerRule,
@@ -556,6 +557,7 @@ export function combatOptions(
       });
       continue;
     }
+    if (protectionType(item) && !stored.execution) continue;
     if (item.kind === "Arma") {
       options.push({
         ...base,
@@ -734,6 +736,7 @@ export function effortLimit(a: Agent, ritual = false) {
         : Math.max(1, Math.floor(a.nex / 5))) +
     (death ? (death.attuned && a.nex >= 50 ? 3 : 1) : 0) +
     (hasPower(a, "Dedicação") ? 1 : 0) +
+    (learned(a,"core")?.passiveChoice === "Coração Energético" ? 2 : 0) +
     (ritual && hasPower(a, "Presença Poderosa")
       ? effectiveAttributes(a).PRE
       : 0)

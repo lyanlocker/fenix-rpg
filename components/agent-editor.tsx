@@ -10,7 +10,7 @@ import {
   inventorySpaces,
   skillBonus,
   effectiveAttributes,
-  accessoryDefenseBonus,
+  agentDefense,
   resourceLabels,
   resourceKeys,
   type Agent,
@@ -277,10 +277,7 @@ export default function AgentEditor({
               <p className="defense">
                 <Shield size={20} /> Defesa{" "}
                 <b>
-                  {10 +
-                    effectiveAttributes(a).AGI +
-                    a.defenseBonus +
-                    accessoryDefenseBonus(a)}
+                  {agentDefense(a)}
                 </b>
               </p>
             </div>

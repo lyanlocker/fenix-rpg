@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { useExperience } from "./experience";
 import ResourceStrip from "./resource-strip";
 import RollReveal from "./roll-reveal";
-import { combatItem } from "@/lib/combat-metadata";
+import { combatItem, combatSkillAttribute } from "@/lib/combat-metadata";
 import dynamic from "next/dynamic";
 import { faceWhisper } from "@/lib/face-whispers";
 import { useEffect, useRef, useState } from "react";
@@ -30,10 +30,11 @@ import {
   skillBonus,
   effectiveAttributes,
   carryingCapacity,
+  carriedSpaces,
   inventorySpaces,
   accessoryType,
   activeAccessories,
-  accessoryDefenseBonus,
+  agentDefense,
   maximums,
   maximumFormula,
   resourceKeys,
@@ -47,6 +48,7 @@ import type { Roll } from "@/lib/model";
 import { Modal, download } from "./ui";
 import AgentEditor from "./agent-editor";
 import ItemForm from "./item-form";
+import { categoryDiscount, garmentLimit, matchesPower, protectionStats, protectionType, wearProtection } from "@/lib/sheet-passives";
 import { CatalogPicker } from "./library";
 import ConditionManager from "./condition-manager";
 import CursePicker from "./curse-picker";
@@ -116,7 +118,7 @@ export default function CharacterSheet({ id }: { id: string }) {
     [editing, setEditing] = useState(false),
     [item, setItem] = useState<Item | null>(null),
     [itemOriginal, setItemOriginal] = useState<Item | undefined>(undefined),
-    [catalog, setCatalog] = useState<Item["kind"] | null>(null),
+    [catalog, setCatalog] = useState<Item["kind"] | "Proteção" | null>(null),
     [result, setResult] = useState<Roll | null>(null),
     [history, setHistory] = useState(false),
     [busy, setBusy] = useState(false),
@@ -286,7 +288,7 @@ export default function CharacterSheet({ id }: { id: string }) {
   function test(s: string, bonus = 0, label = s) {
     void roll(
       label,
-      effectiveAttributes(agent)[skillAttributes[s] || "INT"],
+      effectiveAttributes(agent)[combatSkillAttribute(agent,s)],
       skillBonus(agent, s).total + bonus,
     );
   }
@@ -294,6 +296,11 @@ export default function CharacterSheet({ id }: { id: string }) {
     mutations.current.version++;
     mutations.current.active++;
     try {
+      if (p.inventory && !p.resources) {
+        const capped = maximums({...agent,...p});
+        if (agent.resources.pe > capped.pe || agent.resources.pd > capped.pd)
+          p = {...p, resources:{...agent.resources, pe:Math.min(agent.resources.pe,capped.pe), pd:Math.min(agent.resources.pd,capped.pd)}};
+      }
       const updated =
         otherFace && faceAvailable && stored?.alternate
           ? {
@@ -398,7 +405,7 @@ export default function CharacterSheet({ id }: { id: string }) {
         type !== "Vestimenta" ||
         activeAccessories(agent).filter(
           (i) => accessoryType(i) === "Vestimenta",
-        ).length < 2,
+        ).length < garmentLimit(agent),
       quantity: 1,
       spaces: 1,
       damage: "",
@@ -411,7 +418,7 @@ export default function CharacterSheet({ id }: { id: string }) {
     section === "Inventário"
       ? i.kind === "Item" && i.subtype !== "Maldição"
       : section === "Armas"
-        ? i.kind === "Arma" || !!accessoryType(i)
+        ? i.kind === "Arma" || !!accessoryType(i) || !!protectionType(i)
         : i.kind === kind,
   );
   return (
@@ -539,19 +546,13 @@ export default function CharacterSheet({ id }: { id: string }) {
                 <div>
                   Defesa
                   <strong>
-                    {10 +
-                      effective.AGI +
-                      a.defenseBonus +
-                      accessoryDefenseBonus(a)}
+                    {agentDefense(a)}
                   </strong>
                 </div>
                 <div>
                   Esquiva
                   <strong>
-                    {10 +
-                      effective.AGI +
-                      a.defenseBonus +
-                      accessoryDefenseBonus(a) +
+                    {agentDefense(a) +
                       skillBonus(a, "Reflexos").total}
                   </strong>
                 </div>
@@ -559,6 +560,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                   Bloqueio<strong>{skillBonus(a, "Fortitude").total}</strong>
                 </div>
               </div>
+              {protectionStats(a).rd > 0 && <p className="hint">Proteção equipada · RD {protectionStats(a).rd} contra balístico, corte, impacto e perfuração. Considere a resistência ao confirmar o dano.</p>}
               <ConditionManager
                 conditions={a.conditions}
                 onChange={(conditions) => save({ conditions })}
@@ -655,7 +657,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                     .filter(([s]) =>
                       s.toLocaleLowerCase().includes(q.toLocaleLowerCase()),
                     )
-                    .map(([s, k]) => (
+                    .map(([s]) => (
                       <button
                         key={s}
                         disabled={busy}
@@ -665,16 +667,16 @@ export default function CharacterSheet({ id }: { id: string }) {
                           s,
                         )
                           .sources.map(
-                            (source) => `; ${source.name} +${source.bonus}`,
+                            (source) => `; ${source.name} ${source.bonus >= 0 ? "+" : ""}${source.bonus}`,
                           )
                           .join("")}`}
                         onClick={() => test(s)}
                       >
                         <span>{s}</span>
                         <small>
-                          {k} {a.attributes[k]}
+                          {combatSkillAttribute(a,s)} {effective[combatSkillAttribute(a,s)]}
                         </small>
-                        <b>+{skillBonus(a, s).total}</b>
+                        <b>{skillBonus(a,s).total >= 0 ? "+" : ""}{skillBonus(a, s).total}</b>
                         <Dices size={17} />
                       </button>
                     ))}
@@ -751,10 +753,11 @@ export default function CharacterSheet({ id }: { id: string }) {
                 )}
                 {section === "Armas" && (
                   <details className="sheet-tools">
-                    <summary>Vestimentas e utensílios</summary>
+                    <summary>Proteções, vestimentas e utensílios</summary>
                     <div className="accessory-toolbar">
-                      <span>Configure perícias e maldições de acessórios.</span>
+                      <span>Equipe uma armadura e um escudo para somar seus bônus à Defesa.</span>
                       <div className="actions">
+                        <button onClick={() => setCatalog("Proteção")}>+ Proteção</button>
                         <button onClick={() => addAccessory("Vestimenta")}>
                           + Vestimenta
                         </button>
@@ -783,13 +786,15 @@ export default function CharacterSheet({ id }: { id: string }) {
                         <div>
                           <h3>{i.name}</h3>
                           <p>
-                            {accessoryType(i)
-                              ? `${accessoryType(i)} · ${i.equipped === false ? "sem uso" : "em uso"} · ${i.accessorySkill || "perícia a definir"} +${i.accessoryBonus || 2} · Categoria ${effectiveCategory(i)}`
+                            {protectionType(i)
+                              ? `${i.equipped ? "Equipada" : "Guardada"} · ${carriedSpaces(a,i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
+                              : accessoryType(i)
+                              ? `${accessoryType(i)} · ${i.equipped === false ? "sem uso" : "em uso"} · ${i.accessorySkill || "perícia a definir"} +${i.accessoryBonus || 2} · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
                               : i.kind === "Arma"
-                                ? `${weaponDamage(i) || "Dano não definido"} · Crítico ${weaponCritical(i) || "—"} · ${weaponRange(i) || "Alcance não definido"} · ${weaponSpaces(i)} espaços · Categoria ${effectiveCategory(i)}`
+                                ? `${weaponDamage(i) || "Dano não definido"} · Crítico ${weaponCritical(i) || "—"} · ${weaponRange(i) || "Alcance não definido"} · ${weaponSpaces(i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
                                 : i.kind === "Ritual"
                                   ? `${i.circle || 1}º círculo · ${i.element || "Elemento não definido"} · ${i.cost || 0} ${a.determination ? "PD" : "PE"}`
-                                  : `${i.kind} · ${i.quantity} un.`}
+                                  : i.kind === "Item" ? `${i.quantity} un. · ${carriedSpaces(a,i)} espaços/un. · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}` : `${i.kind} · ${i.quantity} un.`}
                           </p>
                         </div>
                         <div className="item-controls">
@@ -857,7 +862,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                                   Maldições e modificações aplicadas
                                 </strong>
                                 <small>
-                                  Categoria final {effectiveCategory(i)}
+                                  Categoria final {effectiveCategory(i,categoryDiscount(a,i))}
                                 </small>
                               </div>
                               {i.enhancements.map((enhancement) => (
@@ -908,6 +913,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                           )}
                         </>
                       )}
+                      {protectionType(i) && <button disabled={busy} onClick={() => void run(() => save({inventory:wearProtection(a.inventory,i.id,!i.equipped)}))}>{i.equipped ? "Retirar" : "Equipar"} {i.name}</button>}
                       {!!accessoryType(i) && (
                         <>
                           <div className="actions">
@@ -921,10 +927,10 @@ export default function CharacterSheet({ id }: { id: string }) {
                                     activeAccessories(a).filter(
                                       (entry) =>
                                         accessoryType(entry) === "Vestimenta",
-                                    ).length >= 2
+                                    ).length >= garmentLimit(a)
                                   )
                                     throw Error(
-                                      "Você já tem duas vestimentas ativas. Desative uma antes.",
+                                      "Você atingiu o limite de vestimentas ativas. Retire uma antes.",
                                     );
                                   await save({
                                     inventory: a.inventory.map((entry) =>
@@ -961,7 +967,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                             <div className="weapon-curses">
                               <strong>
                                 Maldições no acessório · categoria{" "}
-                                {effectiveCategory(i)}
+                                {effectiveCategory(i,categoryDiscount(a,i))}
                               </strong>
                               {i.enhancements.map((enhancement) => (
                                 <article key={enhancement.id}>
@@ -1089,6 +1095,7 @@ export default function CharacterSheet({ id }: { id: string }) {
       {item && (
         <ItemForm
           item={item}
+          inventory={a.inventory}
           requireCircle={otherFace && faceAvailable}
           onClose={() => setItem(null)}
           onSave={async (i) => {
@@ -1111,12 +1118,12 @@ export default function CharacterSheet({ id }: { id: string }) {
                 entry.equipped !== false,
             );
             if (
-              equipped.length > 2 &&
+              equipped.length > garmentLimit(a) &&
               accessoryType(i) === "Vestimenta" &&
               i.equipped !== false
             )
               throw Error(
-                "No máximo duas vestimentas podem conceder bônus ao mesmo tempo.",
+                "Você atingiu o limite de vestimentas desta ficha.",
               );
             await save({ inventory });
           }}
@@ -1124,7 +1131,8 @@ export default function CharacterSheet({ id }: { id: string }) {
       )}
       {catalog && (
         <CatalogPicker
-          kind={catalog}
+          kind={catalog === "Proteção" ? "Item" : catalog}
+          protectionsOnly={catalog === "Proteção"}
           onClose={() => setCatalog(null)}
           onChoose={async (i) => {
             if (
@@ -1156,9 +1164,9 @@ export default function CharacterSheet({ id }: { id: string }) {
               ? {
                   ...i,
                   accessoryType: type,
-                  equipped: type !== "Vestimenta" || worn < 2,
+                  equipped: type !== "Vestimenta" || worn < garmentLimit(a),
                 }
-              : i;
+              : protectionType(i) ? {...i,equipped:false} : i;
             if (
               giftDefinition(added) &&
               agent.inventory.some(
@@ -1171,7 +1179,9 @@ export default function CharacterSheet({ id }: { id: string }) {
             game.setNotice(
               type
                 ? `Acessório adicionado. Edite ${added.name} para escolher a perícia e o bônus.`
-                : `${added.name} adicionado à ficha.`,
+                : protectionType(added) ? `${added.name} guardado. Use Equipar para ativar a Defesa.` : matchesPower(added,"utility") || matchesPower(added,"favorite")
+                  ? `${added.name} adicionado. Edite o poder e escolha o item beneficiado.`
+                  : `${added.name} adicionado à ficha.`,
             );
           }}
         />

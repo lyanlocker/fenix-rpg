@@ -4,15 +4,18 @@ import { Plus, Upload, Download } from "lucide-react";
 import { useGame } from "./game-shell";
 import { parseCatalog, normalize } from "@/lib/catalog";
 import { bookCatalog, bookNames } from "@/lib/books";
+import { protectionType } from "@/lib/sheet-passives";
 import type { Item } from "@/lib/rules";
 import { Modal, download } from "./ui";
 import ItemForm from "./item-form";
 import RuleDetails from "./rule-details";
 export function LibraryContent({
   kind,
+  protectionsOnly = false,
   onChoose,
 }: {
   kind?: Item["kind"];
+  protectionsOnly?: boolean;
   onChoose?: (i: Item) => Promise<void>;
 }) {
   const game = useGame(),
@@ -34,14 +37,15 @@ export function LibraryContent({
         (i) =>
           (filter === "Todos" || i.kind === filter) &&
           (!onChoose || i.subtype !== "Maldição") &&
+          (!protectionsOnly || !!protectionType(i)) &&
           (!source || i.bookId === source) &&
           (!subtype || i.subtype === subtype) &&
           (!element || i.element === element) &&
           normalize(
-            [i.name, i.source, i.track, i.className, i.origin].join(" "),
+            [i.name, i.source, i.track, i.className, i.origin, protectionType(i) === "light" ? "armadura leve colete leve" : protectionType(i) === "heavy" ? "armadura pesada colete pesado" : ""].join(" "),
           ).includes(normalize(q)),
       ),
-    [entries, filter, source, subtype, element, q, onChoose],
+    [entries, filter, source, subtype, element, q, onChoose, protectionsOnly],
   );
   const pages = Math.max(1, Math.ceil(filtered.length / 24)),
     current = Math.min(page, pages - 1),
@@ -290,10 +294,12 @@ export function LibraryContent({
 }
 export function CatalogPicker({
   kind,
+  protectionsOnly = false,
   onChoose,
   onClose,
 }: {
   kind: Item["kind"];
+  protectionsOnly?: boolean;
   onChoose: (i: Item) => Promise<void>;
   onClose: () => void;
 }) {
@@ -323,7 +329,7 @@ export function CatalogPicker({
   return (
     <Modal
       wide
-      title="Biblioteca"
+      title={protectionsOnly ? "Proteções" : "Biblioteca"}
       onClose={() => {
         if (!pending.current) onClose();
       }}
@@ -335,7 +341,7 @@ export function CatalogPicker({
       )}
       {saving && <p role="status">Salvando na ficha…</p>}
       <fieldset disabled={saving}>
-        <LibraryContent kind={kind} onChoose={choose} />
+        <LibraryContent kind={kind} protectionsOnly={protectionsOnly} onChoose={choose} />
       </fieldset>
     </Modal>
   );

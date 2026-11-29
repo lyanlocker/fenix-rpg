@@ -1,3 +1,4 @@
+import { capacity, dailyPower, effortRules, garmentLimit, learned, loadDiscount, protectionStats, protectionType } from "./sheet-passives";
 import { weaponSpaces } from "./weapon-modifications";
 
 export type Attribute = "AGI" | "FOR" | "INT" | "PRE" | "VIG";
@@ -61,6 +62,9 @@ export type Item = {
   verdadeiro?: string;
   enhancements?: ItemEnhancement[];
   accessoryType?: "Vestimenta" | "Utensílio";
+  targetItemId?: string;
+  passiveChoice?: string;
+  dailyActive?: boolean;
   equipped?: boolean;
   attuned?: boolean;
   accessorySkill?: string;
@@ -157,7 +161,7 @@ export const skillAttributes: Record<string, Attribute> = {
   Vontade: "PRE",
 };
 export function accessoryType(item: Item): Item["accessoryType"] {
-  if (item.kind !== "Item") return undefined;
+  if (item.kind !== "Item" || protectionType(item)) return undefined;
   if (item.accessoryType) return item.accessoryType;
   if (/^vestimenta$/i.test(item.name)) return "Vestimenta";
   if (/^utens[ií]lio$/i.test(item.name)) return "Utensílio";
@@ -168,12 +172,16 @@ export function activeAccessories(agent: Agent) {
   return agent.inventory.filter((item) => {
     const type = accessoryType(item);
     if (!type || item.equipped === false) return false;
-    if (type === "Vestimenta" && ++worn > 2) return false;
+    if (type === "Vestimenta" && ++worn > garmentLimit(agent)) return false;
     return true;
   });
 }
 export function effectiveAttributes(agent: Agent): Record<Attribute, number> {
   const result = { ...agent.attributes };
+  if (learned(agent,"knowledge")) result.INT++;
+  if (learned(agent,"lifter") && result.FOR < 3) result.FOR++;
+  const daily = dailyPower(agent);
+  if (daily && (daily.key === "scar" || (daily.key === "macabre" && daily.stat === "INT"))) result[daily.stat]++;
   const curses: Partial<Record<string, Attribute>> = {
     Pujança: "FOR",
     Destreza: "AGI",
@@ -203,6 +211,10 @@ export function skillBonus(agent: Agent, skill: string) {
         bonus: item.extraBonus || 2,
       });
   }
+  const armor = protectionStats(agent);
+  if (skill === "Reflexos" && armor.specialist) sources.push({name:"Especialista em Proteção Leve",bonus:2});
+  if (armor.heavy && ["Acrobacia","Furtividade","Crime"].includes(skill))
+    sources.push({name:"Proteção pesada",bonus:-5});
   return {
     training,
     adjustment,
@@ -213,20 +225,20 @@ export function skillBonus(agent: Agent, skill: string) {
       sources.reduce((sum, source) => sum + source.bonus, 0),
   };
 }
+export function carriedSpaces(agent: Agent,item: Item) {
+  const base = item.kind === "Arma" ? weaponSpaces(item) : item.spaces;
+  const spaces = base === 0.5 && learned(agent,"organized") ? 0.25 : base;
+  return Math.max(0, spaces - loadDiscount(agent,item));
+}
 export function inventorySpaces(agent: Agent) {
-  return agent.inventory
-    .filter((item) => item.kind === "Arma" || item.kind === "Item")
-    .reduce(
-      (sum, item) =>
-        sum +
-        (item.kind === "Arma" ? weaponSpaces(item) : item.spaces) *
-          item.quantity,
-      0,
-    );
+  return agent.inventory.filter(i => i.kind === "Arma" || i.kind === "Item")
+    .reduce((sum,item) => sum + carriedSpaces(agent,item) * item.quantity,0);
 }
 export function carryingCapacity(agent: Agent) {
-  const strength = effectiveAttributes(agent).FOR;
-  return strength === 0 ? 2 : strength * 5;
+  return capacity(agent,effectiveAttributes(agent));
+}
+export function agentDefense(agent: Agent) {
+  return 10 + effectiveAttributes(agent).AGI + agent.defenseBonus + accessoryDefenseBonus(agent) + protectionStats(agent).defense;
 }
 export function accessoryDefenseBonus(agent: Agent) {
   return (
@@ -259,7 +271,7 @@ export function maximums(a: Agent): Record<Resource, number> {
     ? Math.max(0, a.stage - 1)
     : Math.max(0, (a.nex === 99 ? 20 : a.nex / 5) - 1);
   const vig = effectiveAttributes(a).VIG,
-    pre = a.attributes.PRE;
+    effort = effortRules(a,effectiveAttributes(a)), pre = effort.score;
   return {
     pv: Math.max(
       1,
@@ -274,13 +286,13 @@ export function maximums(a: Agent): Record<Resource, number> {
       b[2] +
         pre +
         levels * (b[3] + (s ? 0 : pre)) +
-        a.adjustments.pe +
+        a.adjustments.pe + effort.bonus +
         accessoryResourceBonus(a, "pe"),
     ),
     san: Math.max(0, b[4] + levels * b[5] + a.adjustments.san),
     pd: Math.max(
       0,
-      b[6] + pre + levels * (b[7] + (s ? 0 : pre)) + a.adjustments.pd,
+      b[6] + pre + levels * (b[7] + (s ? 0 : pre)) + a.adjustments.pd + effort.bonus + accessoryResourceBonus(a,"pe"),
     ),
   };
 }
@@ -300,11 +312,14 @@ export function maximumFormula(a: Agent, key: Resource) {
       : "";
   if (key === "pv")
     return `${b[0]} + VIG ${vigor}${advances ? ` + ${advances} avanço${advances > 1 ? "s" : ""} × (${b[1]}${survivor ? "" : ` + VIG ${vigor}`})` : ""}${suffix}${accessoryResourceBonus(a, "pv") ? ` + acessórios ${accessoryResourceBonus(a, "pv")}` : ""}`;
-  if (key === "pe")
-    return `${b[2]} + PRE ${a.attributes.PRE}${advances ? ` + ${advances} avanço${advances > 1 ? "s" : ""} × (${b[3]}${survivor ? "" : ` + PRE ${a.attributes.PRE}`})` : ""}${suffix}${accessoryResourceBonus(a, "pe") ? ` + acessórios ${accessoryResourceBonus(a, "pe")}` : ""}`;
   if (key === "san")
-    return `${b[4]}${advances ? ` + ${advances} avanço${advances > 1 ? "s" : ""} × ${b[5]}` : ""}${suffix}`;
-  return `${b[6]} + PRE ${a.attributes.PRE}${advances ? ` + ${advances} avanço${advances > 1 ? "s" : ""} × (${b[7]}${survivor ? "" : ` + PRE ${a.attributes.PRE}`})` : ""}${suffix}`;
+    return `${b[4]}${advances ? ` + ${advances} avanço(s) × ${b[5]}` : ""}${suffix}`;
+  const effort = effortRules(a,effectiveAttributes(a));
+  const stat = effort.attribute + " " + effort.score;
+  const base = key === "pe" ? 2 : 6;
+  const bonuses = effort.bonuses.map(([name,n]) => ` + ${name} ${n}`).join("");
+  const extra = accessoryResourceBonus(a,"pe");
+  return `${b[base]} + ${stat}${advances ? ` + ${advances} avanço(s) × (${b[base+1]}${survivor ? "" : " + "+stat})` : ""}${suffix}${bonuses}${extra ? " + acessórios "+extra : ""}`;
 }
 export function die(sides: number) {
   const limit = Math.floor(4294967296 / sides) * sides;
