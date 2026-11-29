@@ -137,7 +137,7 @@ texts={k:{n:norm(' '.join(l['text'] for l in ls if l['page']==n)) for n in {l['p
 for row in legacy:
  d=row['data'];k=mapping[d['source']];matches=[p for p,t in texts[k].items() if norm(d['name']) in t]
  if not matches:continue
- kind=d['kind'];existing=next((r for r in entries if r['bookId']==k and norm(r['name'])==norm(d['name'])),None)
+ kind=d['kind'];existing=next((r for r in entries if r['bookId']==k and not (kind=='Equipamento' and r['kind']=='Poder') and norm(r['name'])==norm(d['name'])),None)
  if existing:
   for prop in ['spaces','damage','critical','category']:
    if d.get(prop):existing[prop]=d[prop]

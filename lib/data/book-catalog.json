@@ -180,12 +180,11 @@
     "className": "Combatente",
     "track": "",
     "quantity": 1,
-    "spaces": 5,
+    "spaces": 0,
     "damage": "",
     "notes": "Proteção Pesada. Você recebe proficiência com Proteções Pesadas. Pré-requisito: NEX 30%.",
     "requirements": "NEX 30%",
-    "cost": 0,
-    "category": "II"
+    "cost": 0
   },
   {
     "id": "book-023cce5fb65d1642",
@@ -46675,9 +46674,25 @@
     "quantity": 1,
     "spaces": 2,
     "damage": "",
-    "notes": "Proteção Leve. Jaqueta de couro pesada ou um colete de kevlar. Essa proteção é tipicamente usada por seguranças e policiais.",
+    "notes": "Proteção Leve. Jaqueta de couro pesada ou um colete de kevlar. Essa proteção é tipicamente usada por seguranças e policiais. Concede +5 de Defesa quando equipada.",
     "critical": "",
     "category": "I",
+    "range": ""
+  },
+  {
+    "id": "legacy-core-item-008",
+    "name": "Proteção pesada",
+    "kind": "Item",
+    "subtype": "Equipamento",
+    "source": "Livro de Regras v1.3",
+    "bookId": "01",
+    "page": 72,
+    "quantity": 1,
+    "spaces": 5,
+    "damage": "",
+    "notes": "Armadura pesada ou colete reforçado. Concede +10 de Defesa e resistência 2 a dano balístico, corte, impacto e perfuração. Impõe −5 nas perícias afetadas por carga.",
+    "critical": "",
+    "category": "II",
     "range": ""
   },
   {

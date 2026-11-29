@@ -1,3 +1,4 @@
+import { protectionStats } from "./sheet-passives";
 import { passivePowerContributions, fixedBonus } from "./power-effects";
 import { ALTERNATE_FACE_ENABLED } from "./features";
 import type { Encounter, Participant } from "./model";
@@ -7,7 +8,7 @@ import {
   effectiveAttributes,
   maximums,
   skillBonus,
-  accessoryDefenseBonus,
+  agentDefense,
   type Agent,
 } from "./rules";
 export function sortParticipants(participants: Participant[]) {
@@ -187,11 +188,8 @@ export function participantFromAgent(
     agentId: agent.id,
     playerAccess: true,
     face: alternate ? "alternate" : "main",
-    defense:
-      10 +
-      effectiveAttributes(face).AGI +
-      face.defenseBonus +
-      accessoryDefenseBonus(face),
+    defense: agentDefense(face),
+    protectionDefenseAtJoin: protectionStats(face).defense,
     initiativeAttribute: effectiveAttributes(face).AGI,
     initiativeBonus:
       skillBonus(face, "Iniciativa").total +

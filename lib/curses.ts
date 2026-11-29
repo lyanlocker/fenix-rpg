@@ -136,7 +136,7 @@ const categoryValues: Record<string, number> = {
   VI: 6,
 };
 const categoryLabels = ["0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
-export function effectiveCategory(item: Item) {
+export function effectiveCategory(item: Item, discount = 0) {
   const curses =
     item.enhancements?.filter((entry) => entry.subtype === "Maldição").length ||
     0;
@@ -152,6 +152,6 @@ export function effectiveCategory(item: Item) {
       Number(!!item.extraSkill) +
       Number(!!item.extraSkill && item.extraBonus === 5)
     : 0;
-  const value = base + improvements + modifications + (curses ? curses + 1 : 0);
+  const value = Math.max(0, base + improvements + modifications + (curses ? curses + 1 : 0) - discount);
   return categoryLabels[value] || String(value);
 }

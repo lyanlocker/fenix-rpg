@@ -701,7 +701,7 @@ export function powerRule(stored: Item, agent?: Agent): PowerRule {
   if (name === "vontade inabalavel")
     return {
       ...passive(skillMods("2", ["vontade"])),
-      warning: "O aumento permanente de PE deve constar nos ajustes da ficha.",
+      warning: "O total de PE é calculado na ficha.",
     };
   if (name === "ensaio")
     return {

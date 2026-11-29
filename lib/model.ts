@@ -35,6 +35,7 @@ export type Participant = {
   agentId?: string;
   face?: "main" | "alternate";
   defense?: number;
+  protectionDefenseAtJoin?: number;
   initiativeTest?: string;
   initiativeAttribute?: number;
   initiativeBonus?: number;

@@ -579,19 +579,8 @@ export function reviewedPowerRule(
         "Você está sob uma condição de fadiga no combate. Encerre o efeito assim que essa condição deixar de valer.",
     };
   }
-  if (name === "especialista em protecao leve")
-    return {
-      ...base,
-      action: "free",
-      pe: 0,
-      duration: "scene",
-      modifiers: [
-        ...skill(["Reflexos"], "2"),
-        { stat: "defense", scope: "all", amount: "2" },
-      ],
-      condition:
-        "Você está usando proteção leve; encerre o efeito se retirar ou trocar a proteção.",
-    };
+  if (name === "especialista em protecao leve" || name === "tanque de guerra")
+    return passive([], "O bônus entra automaticamente enquanto a proteção correspondente estiver equipada.");
   if (name === "primeira impressao")
     return {
       ...conditionalTest(
@@ -679,7 +668,7 @@ export function reviewedPowerRule(
     return passive(
       [],
       name === "racionalidade inflexivel"
-        ? "Vontade usa INT quando ele é maior que PRE. O aumento permanente de PE deve constar nos ajustes da ficha."
+        ? "Vontade usa INT quando ele é maior que PRE. O total de PE é calculado na ficha."
         : "Ocultismo usa PRE quando ele é maior que INT; você ainda pode editar os dados antes de rolar.",
     );
   if (name === "vitalidade reforcada")

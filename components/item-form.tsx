@@ -5,6 +5,7 @@ import { githubApi } from "@/lib/github-api";
 import { useState } from "react";
 import { Modal } from "./ui";
 import { skillAttributes, damage, accessoryType, type Item } from "@/lib/rules";
+import { elementStat, matchesPower, protectionType } from "@/lib/sheet-passives";
 import { effectiveCategory } from "@/lib/curses";
 import { availableModifications, weaponType } from "@/lib/weapon-modifications";
 export default function ItemForm({
@@ -12,11 +13,13 @@ export default function ItemForm({
   onSave,
   onClose,
   requireCircle = false,
+  inventory,
 }: {
   item: Item;
   onSave: (i: Item) => Promise<void>;
   onClose: () => void;
   requireCircle?: boolean;
+  inventory?: Item[];
 }) {
   const game = useGame();
   const [imageBusy, setImageBusy] = useState(false),
@@ -25,6 +28,9 @@ export default function ItemForm({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const accessory = accessoryType(i);
+  const daily = (["experiment","macabre","scar"] as const).some(key => matchesPower(i,key));
+  const choices = daily ? Object.keys(elementStat) : matchesPower(i,"rational") ? ["PRE","INT"] : matchesPower(i,"core") ? ["Coração Energético"] : matchesPower(i,"torso") ? ["Torso Sanguinário"] : [];
+
   const text = (key: keyof Item, label: string, placeholder = "") => (
     <label key={key}>
       {label}
@@ -131,7 +137,21 @@ export default function ItemForm({
           {text("name", "Nome")}
           {text("source", "Fonte / autoria")}
           {text("category", "Categoria")}
-          {i.kind === "Item" && (
+          {!!choices.length && <label>
+            {daily ? "Elemento da etapa diária" : matchesPower(i,"rational") ? "Atributo dos PE / PD" : "Opção que altera o cálculo da ficha"}
+            <select value={i.passiveChoice || ""} onChange={e=>setI({...i,passiveChoice:e.target.value || undefined,dailyActive:i.dailyActive && !!e.target.value})}>
+              <option value="">{matchesPower(i,"rational") ? "Maior entre PRE e INT" : "Selecione, se aplicável"}</option>
+              {choices.map(choice=><option key={choice}>{choice}</option>)}
+            </select>
+          </label>}
+          {daily && i.passiveChoice && <label className="check"><input type="checkbox" checked={!!i.dailyActive} onChange={e=>setI({...i,dailyActive:e.target.checked})}/>Etapa diária realizada (desmarque ao encerrar o efeito)</label>}
+          {inventory && (matchesPower(i,"utility") || matchesPower(i,"favorite")) && <label>Item beneficiado
+            <select value={i.targetItemId || ""} onChange={e=>setI({...i,targetItemId:e.target.value || undefined})}>
+              <option value="">Escolha um item da ficha</option>
+              {inventory.filter(entry=>entry.kind === "Item").map(entry=><option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            </select>
+          </label>}
+          {i.kind === "Item" && !protectionType(i) && (
             <label>
               Tipo de acessório
               <select
