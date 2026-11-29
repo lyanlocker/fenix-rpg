@@ -68,3 +68,15 @@ test("PE e PD usam o atributo escolhido e a afinidade vale uma única vez", () =
   a.inventory = [];
   assert.deepEqual(maximums(a),before);
 });
+
+test("a troca diária de atributo só entra com a etapa declarada", () => {
+  const a = newAgent(); a.nex = 50;
+  const before = maximums(a).pe;
+  const power = entry("book-a293bbb4582247ed",{passiveChoice:"Conhecimento"});
+  a.inventory = [power];
+  assert.equal(maximums(a).pe,before);
+  power.dailyActive = true;
+  assert.equal(maximums(a).pe,before+10);
+  power.dailyActive = false;
+  assert.equal(maximums(a).pe,before);
+});

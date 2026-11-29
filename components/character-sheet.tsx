@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { useExperience } from "./experience";
 import ResourceStrip from "./resource-strip";
 import RollReveal from "./roll-reveal";
-import { combatItem } from "@/lib/combat-metadata";
+import { combatItem, combatSkillAttribute } from "@/lib/combat-metadata";
 import dynamic from "next/dynamic";
 import { faceWhisper } from "@/lib/face-whispers";
 import { useEffect, useRef, useState } from "react";
@@ -48,7 +48,7 @@ import type { Roll } from "@/lib/model";
 import { Modal, download } from "./ui";
 import AgentEditor from "./agent-editor";
 import ItemForm from "./item-form";
-import { categoryDiscount, garmentLimit, protectionStats, protectionType, wearProtection } from "@/lib/sheet-passives";
+import { categoryDiscount, garmentLimit, matchesPower, protectionStats, protectionType, wearProtection } from "@/lib/sheet-passives";
 import { CatalogPicker } from "./library";
 import ConditionManager from "./condition-manager";
 import CursePicker from "./curse-picker";
@@ -288,7 +288,7 @@ export default function CharacterSheet({ id }: { id: string }) {
   function test(s: string, bonus = 0, label = s) {
     void roll(
       label,
-      effectiveAttributes(agent)[skillAttributes[s] || "INT"],
+      effectiveAttributes(agent)[combatSkillAttribute(agent,s)],
       skillBonus(agent, s).total + bonus,
     );
   }
@@ -657,7 +657,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                     .filter(([s]) =>
                       s.toLocaleLowerCase().includes(q.toLocaleLowerCase()),
                     )
-                    .map(([s, k]) => (
+                    .map(([s]) => (
                       <button
                         key={s}
                         disabled={busy}
@@ -667,16 +667,16 @@ export default function CharacterSheet({ id }: { id: string }) {
                           s,
                         )
                           .sources.map(
-                            (source) => `; ${source.name} +${source.bonus}`,
+                            (source) => `; ${source.name} ${source.bonus >= 0 ? "+" : ""}${source.bonus}`,
                           )
                           .join("")}`}
                         onClick={() => test(s)}
                       >
                         <span>{s}</span>
                         <small>
-                          {k} {a.attributes[k]}
+                          {combatSkillAttribute(a,s)} {effective[combatSkillAttribute(a,s)]}
                         </small>
-                        <b>+{skillBonus(a, s).total}</b>
+                        <b>{skillBonus(a,s).total >= 0 ? "+" : ""}{skillBonus(a, s).total}</b>
                         <Dices size={17} />
                       </button>
                     ))}
@@ -1179,7 +1179,9 @@ export default function CharacterSheet({ id }: { id: string }) {
             game.setNotice(
               type
                 ? `Acessório adicionado. Edite ${added.name} para escolher a perícia e o bônus.`
-                : protectionType(added) ? `${added.name} guardado. Use Equipar para ativar a Defesa.` : `${added.name} adicionado à ficha.`,
+                : protectionType(added) ? `${added.name} guardado. Use Equipar para ativar a Defesa.` : matchesPower(added,"utility") || matchesPower(added,"favorite")
+                  ? `${added.name} adicionado. Edite o poder e escolha o item beneficiado.`
+                  : `${added.name} adicionado à ficha.`,
             );
           }}
         />

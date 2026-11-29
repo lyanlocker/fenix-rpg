@@ -115,7 +115,7 @@ export function effortRules(a: Agent, stats: Record<Attribute,number>) {
     const affinity = a.nex >= 50 && a.inventory.some(i => i.attuned && matchesPower(i,"potential") && eligible(a,i));
     bonuses.push(["Potencial Aprimorado", level * (affinity ? 2 : 1)]);
   }
-  if (learned(a,"unwavering")) bonuses.push(["Vontade Inabalável", Math.floor(level/2)]);
+  if (learned(a,"unwavering")) bonuses.push(["Vontade Inabalável", Math.floor(a.nex/10)]);
   if (learned(a,"dedication")) bonuses.push(["Dedicação", Math.max(1,Math.ceil(level/2))]);
   if (learned(a,"esoteric")) bonuses.push(["Personalidade Esotérica",3]);
   if (learned(a,"lucky")) bonuses.push(["Confiando na Sorte", a.stage >= 4 ? 3 : 2]);
