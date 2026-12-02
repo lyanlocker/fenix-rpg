@@ -1,10 +1,11 @@
+import {catalogElement} from "./catalog-elements";
 import raw from './data/book-catalog.json';
 import options from './data/character-options.json';
 import type {Agent,Item} from './rules';
 import {normalize} from './catalog';
 import {jianghuGifts} from './jianghu-gifts';
 export type CharacterOption=Item & {subtype:'Origem'|'Trilha';skillsText?:string;grantName?:string;grantNotes?:string};
-export const bookCatalog=[...(raw as Item[]), ...jianghuGifts];
+export const bookCatalog=[...(raw as Item[]).map(i => {const element = catalogElement(i); return element && !i.element ? {...i,element} : i;}), ...jianghuGifts];
 export const characterOptions=options as CharacterOption[];
 export const bookNames:Record<string,string>={'02':'EaF — Guia das Marcas 0.6.7','01':'Livro de Regras v1.3','07':'Sobrevivendo ao Horror','03':'EaF — Biblioteca Ritualística 0.7.5','05':'EaF — Arsenal dos Agentes 0.91','04':'Arquivos Secretos #7 v1.1','06':'Arquivos Secretos #6 v1.0','jianghu':'O Último Pecado · Jianghu'};
 export function selectedOption(a:Agent,type:'Origem'|'Trilha') {

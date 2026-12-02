@@ -5,6 +5,7 @@ import { useGame } from "./game-shell";
 import { parseCatalog, normalize } from "@/lib/catalog";
 import { bookCatalog, bookNames } from "@/lib/books";
 import { protectionType } from "@/lib/sheet-passives";
+import { elements, matchesElement } from "@/lib/catalog-elements";
 import type { Item } from "@/lib/rules";
 import { Modal, download } from "./ui";
 import ItemForm from "./item-form";
@@ -40,7 +41,7 @@ export function LibraryContent({
           (!protectionsOnly || !!protectionType(i)) &&
           (!source || i.bookId === source) &&
           (!subtype || i.subtype === subtype) &&
-          (!element || i.element === element) &&
+          matchesElement(i, element) &&
           normalize(
             [i.name, i.source, i.track, i.className, i.origin, protectionType(i) === "light" ? "armadura leve colete leve" : protectionType(i) === "heavy" ? "armadura pesada colete pesado" : ""].join(" "),
           ).includes(normalize(q)),
@@ -94,6 +95,7 @@ export function LibraryContent({
             value={filter}
             onChange={(e) => {
               setFilter(e.target.value);
+              setElement("");
               setSubtype("");
               setPage(0);
             }}
@@ -147,7 +149,7 @@ export function LibraryContent({
             }}
           >
             <option value="">Todos os elementos</option>
-            {["Sangue", "Morte", "Conhecimento", "Energia", "Medo"].map((s) => (
+            {elements.map((s) => (
               <option key={s}>{s}</option>
             ))}
           </select>

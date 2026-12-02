@@ -137,6 +137,7 @@ export default function ItemForm({
           {text("name", "Nome")}
           {text("source", "Fonte / autoria")}
           {text("category", "Categoria")}
+          {i.kind === "Poder" && text("element","Elemento paranormal (quando aplicável)")}
           {!!choices.length && <label>
             {daily ? "Elemento da etapa diária" : matchesPower(i,"rational") ? "Atributo dos PE / PD" : "Opção que altera o cálculo da ficha"}
             <select value={i.passiveChoice || ""} onChange={e=>setI({...i,passiveChoice:e.target.value || undefined,dailyActive:i.dailyActive && !!e.target.value})}>
