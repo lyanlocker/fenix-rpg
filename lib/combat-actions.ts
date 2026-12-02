@@ -738,7 +738,7 @@ export function effortLimit(a: Agent, ritual = false) {
         : Math.max(1, Math.floor(a.nex / 5))) +
     (death ? (death.attuned && a.nex >= 50 ? 3 : 1) : 0) +
     (hasPower(a, "Dedicação") ? 1 : 0) +
-    (learned(a,"core")?.passiveChoice === "Coração Energético" ? 2 : 0) +
+    (learned(a,"core")?.passiveChoice === "Coração Energético" ? (learned(a,"creature") ? 4 : 2) : 0) +
     (ritual && hasPower(a, "Presença Poderosa")
       ? effectiveAttributes(a).PRE
       : 0)

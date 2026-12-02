@@ -4,6 +4,29 @@ import type { Agent, Attribute, Item } from "./rules";
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
 
 const powers = {
+  hardened: ["book-f9d0e3bf3dea8676-power","Calejado"],
+  thickSkin: ["book-f90f382f94f37be7","Casca Grossa"],
+  ironBlood: ["book-20040a9adc28a235","Sangue de Ferro"],
+  reinforced: ["book-04a006dc48406203","Vitalidade Reforçada"],
+  swimmer: ["book-9d937a45173401e9-power","Fôlego de Nadador"],
+  tough: ["book-1064764eff88d185","Durão"],
+  sacrifice: ["book-0fd6a174511f76b2","Sacrifício do Corpo"],
+  otherGift: ["book-b5df55e03aa95e5f","Presente do Outro Lado"],
+  curse: ["book-9ba741dbe6ee2dfe","Ser Amaldiçoado"],
+  scary: ["book-a8ace6466d4da8de","Ser Assustador"],
+  horrific: ["book-236f7ddab8d8906b","Ser Aterrorizante"],
+  expelled: ["book-097072eee969e547","Ser Expurgado"],
+  appalling: ["book-907d426011d74390","Ser Apavorante"],
+  torn: ["book-79ae8e4f9ad89cad","Ser Rasgado"],
+  maimed: ["book-11d1a0dddcaf9ec5","Ser Mutilado"],
+  sealed: ["book-f9f0dc1ef1d40348","Poder Selado"],
+  change: ["book-999a287da45f3ac9","Mudanças Permanentes"],
+  enhancement: ["book-5075179c3910dfba","Aprimoramento Paranormal"],
+  predator: ["book-88dc7668f6cd5e75-power","Bote do Predador"],
+  clever: ["book-fb74618a2ad1924b-power","Mãos Astutas"],
+  beauty: ["book-1a2e83bc3785afc3-power","Beleza Desinteressante"],
+  mind: ["book-2d4ed0179bf617c6-power","Mente Poderosa"],
+  creature: ["book-df2e7fece4a696db","Criatura Viva"],
   optimized: ["book-99381f18ba23edb0", "Inventário Otimizado"],
   organized: ["book-eff83b2de9176d6e", "Inventário Organizado"],
   peddler: ["book-540a89366dfe4f22", "Mascate"],
@@ -93,23 +116,113 @@ export function capacity(agent: Agent, stats: Record<Attribute,number>) {
     (learned(agent,"organized") ? stats.INT : 0) + (learned(agent,"backpacker") ? 5 : 0) +
     (learned(agent,"peddler") ? 5 : 0) + (learned(agent,"foreigner") ? 2 : 0) +
     (learned(agent,"lifter") ? 2 : 0) + (learned(agent,"costume") ? stats.PRE : 0) +
-    (learned(agent,"torso")?.passiveChoice === "Torso Sanguinário" ? 5 : 0);
+    (learned(agent,"torso")?.passiveChoice === "Torso Sanguinário" ? (learned(agent,"creature") ? 10 : 5) : 0);
 }
 export const elementStat:Record<string,Attribute> = {Sangue:"FOR", Morte:"VIG", Conhecimento:"INT", Energia:"AGI"};
-export function dailyPower(agent: Agent) {
-  for (const key of ["scar","macabre","experiment"] as const) {
-    const item = learned(agent,key);
-    if (item?.dailyActive && item.passiveChoice && Object.hasOwn(elementStat,item.passiveChoice))
-      return {key,stat:elementStat[item.passiveChoice]};
+const attributeNames: Attribute[] = ["AGI","FOR","INT","PRE","VIG"];
+const advances = [20,50,80,95];
+export function isAttributeIncrease(item:Item) {
+  return item.kind === "Poder" && (["book-8fb9bc2fb4b37ec0","book-ede57b0500f13576","book-47783402760d787b"].includes(item.catalogId || item.id) || (!item.catalogId && fold(item.name)==="aumento de atributo"));
+}
+export function elementChoice(item?:Item) {
+  const element = item?.passiveChoice || item?.element;
+  return element && Object.hasOwn(elementStat,element) ? elementStat[element] : undefined;
+}
+export function isDailyChoice(item:Item) {
+  return (["curse","macabre","scar","experiment"] as const).some(key=>matchesPower(item,key));
+}
+export function passiveChoices(item:Item): readonly string[] {
+  if (isDailyChoice(item) || matchesPower(item,"change")) return Object.keys(elementStat);
+  if (matchesPower(item,"enhancement")) return [...Object.keys(elementStat),"Medo"];
+  if (isAttributeIncrease(item)) return attributeNames;
+  if (matchesPower(item,"rational")) return ["PRE","INT"];
+  if (matchesPower(item,"core")) return ["Coração Energético"];
+  if (matchesPower(item,"torso")) return ["Face Sanguinária","Torso Sanguinário"];
+  return [];
+}
+export function alignDailyStage(inventory:Item[], edited:Item) {
+  if(!matchesPower(edited,"curse") && !matchesPower(edited,"macabre")) return inventory;
+  return inventory.map(item=> matchesPower(item,"curse") || matchesPower(item,"macabre")
+    ? {...item,passiveChoice:edited.passiveChoice,dailyActive:edited.dailyActive} : item);
+}
+
+function monstrousStage(a:Agent) {
+  const scar=learned(a,"scar"), experiment=learned(a,"experiment"), curse=learned(a,"curse"), macabre=learned(a,"macabre");
+  for (const [key,item] of [["scar",scar],["experiment",experiment],["macabre",curse?.passiveChoice ? curse : macabre || curse]] as const) {
+    const stat=elementChoice(item);
+    if(item && stat) return {key,stat,active:!!item.dailyActive || (key==="macabre" && !!learned(a,"horrific"))};
   }
+}
+export function dailyPower(a:Agent) {
+  const stage=monstrousStage(a);
+  return stage?.active ? stage : undefined;
+}
+export function ritualAttribute(a:Agent):Attribute {
+  const daily=dailyPower(a);
+  return daily?.key==="scar" ? daily.stat : "PRE";
+}
+export function powerAttributes(a:Agent) {
+  const stats={...a.attributes};
+  const capped: Partial<Record<Power,Attribute>> = {lifter:"FOR",predator:"VIG",mind:"INT",beauty:"PRE",clever:"AGI"};
+  for(const [key,stat] of Object.entries(capped)) if(learned(a,key as Power) && stats[stat]<3) stats[stat]++;
+  const inventory=sheetInventory(a);
+  let slots=advances.filter(n=>a.nex>=n).length;
+  for(const item of inventory.filter(isAttributeIncrease)) {
+    const stat=attributeNames.find(attr=>attr===item.passiveChoice);
+    if(stat && eligible(a,item) && slots>0 && stats[stat]<5){stats[stat]++;slots--;}
+  }
+  if(learned(a,"knowledge")) stats.INT++;
+  if(learned(a,"sealed")) stats.VIG--;
+  const change=elementChoice(learned(a,"change"));
+  if(change) stats[change]++;
+  const enhancements = new Set<Attribute>();
+  for(const item of inventory.filter(i=>matchesPower(i,"enhancement") && eligible(a,i))) {
+    const stat=(item.passiveChoice || item.element)==="Medo" ? "PRE" : elementChoice(item);
+    if(stat) enhancements.add(stat);
+  }
+  for(const stat of enhancements) stats[stat]++;
+  for(const key of ["scary","expelled","appalling","torn","maimed"] as const)
+    if(learned(a,key)) stats.PRE--;
+  const stage=monstrousStage(a);
+  if(stage) {
+    const {key,stat,active}=stage;
+    if(key==="macabre" && learned(a,"horrific")) {
+      const loss:Record<Attribute,Attribute>={FOR:"INT",VIG:"PRE",INT:"FOR",AGI:"FOR",PRE:"PRE"};
+      stats[loss[stat]]--; stats[stat]++;
+    }
+    if(active) {
+      if(key==="scar") stats[stat]+=1+Number(!!learned(a,"maimed"));
+      if(key==="experiment") stats[stat]+=Number(!!learned(a,"expelled"))+Number(!!learned(a,"appalling"));
+      if(key==="macabre" && stat==="INT" && learned(a,"macabre")) stats.INT++;
+    }
+  }
+  if(learned(a,"torso")?.passiveChoice==="Face Sanguinária") stats.PRE+=learned(a,"creature") ? 2 : 1;
+  for(const stat of attributeNames) stats[stat]=Math.max(0,stats[stat]);
+  return stats;
+}
+type ResourceBonus = [string,number];
+export function healthBonuses(a:Agent, stats: Record<Attribute,number>):ResourceBonus[] {
+  const level=a.nex===99 ? 20 : Math.floor(a.nex/5);
+  const bonuses: ResourceBonus[]=[];
+  for(const [key,perLevel] of [["hardened",1],["thickSkin",1],["ironBlood",2],["reinforced",1],["sacrifice",-1]] as const) {
+    if(learned(a,key)) bonuses.push([powers[key][1],level*perLevel]);
+  }
+  if(learned(a,"swimmer")) bonuses.push(["Fôlego de Nadador",5]);
+  if(learned(a,"tough")) bonuses.push(["Durão",a.stage>=3 ? 6 : 4]);
+  if(learned(a,"otherGift")) bonuses.push(["Presente do Outro Lado",2*stats.PRE]);
+  const daily=dailyPower(a);
+  if(daily?.key==="macabre" && daily.stat==="VIG" && learned(a,"curse")) bonuses.push(["Ser Amaldiçoado",stats.FOR]);
+  return bonuses;
 }
 export function effortRules(a: Agent, stats: Record<Attribute,number>) {
   const daily = dailyPower(a);
   const rational = learned(a,"rational");
-  const useInt = rational && rational.passiveChoice !== "PRE" && (rational.passiveChoice === "INT" || stats.INT > a.attributes.PRE);
-  const attribute = daily?.stat || (useInt ? "INT" : "PRE");
-  // A maldição Carisma não concede PE adicionais.
-  const score = attribute === "PRE" ? a.attributes.PRE : stats[attribute];
+  const presence=powerAttributes(a).PRE;
+  const useInt = rational && rational.passiveChoice !== "PRE" && (rational.passiveChoice === "INT" || stats.INT > presence);
+  let attribute:Attribute=useInt ? "INT" : "PRE";
+  if(daily && daily.key!=="macabre") attribute=daily.stat;
+  if(daily?.key==="macabre" && learned(a,"macabre") && !learned(a,"macabre")?.usePresence) attribute=daily.stat;
+  const score = attribute === "PRE" ? presence : stats[attribute];
   const level = a.className === "Sobrevivente" ? a.stage : a.nex === 99 ? 20 : Math.floor(a.nex / 5);
   const bonuses: [string,number][] = [];
   if (learned(a,"potential")) {
@@ -121,6 +234,7 @@ export function effortRules(a: Agent, stats: Record<Attribute,number>) {
   if (learned(a,"esoteric")) bonuses.push(["Personalidade Esotérica",3]);
   if (learned(a,"lucky")) bonuses.push(["Confiando na Sorte", a.stage >= 4 ? 3 : 2]);
   if (learned(a,"knowledge")) bonuses.push(["A Força do Saber",stats.INT]);
-  if (learned(a,"core")?.passiveChoice === "Coração Energético") bonuses.push(["Coração Energético",level]);
+  if (learned(a,"otherGift")) bonuses.push(["Presente do Outro Lado",2*stats.VIG]);
+  if (learned(a,"core")?.passiveChoice === "Coração Energético") bonuses.push(["Coração Energético",level*(learned(a,"creature") ? 2 : 1)]);
   return {attribute,score,bonuses,bonus:bonuses.reduce((sum,[,v]) => sum + v,0)};
 }

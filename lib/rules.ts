@@ -1,4 +1,4 @@
-import { capacity, dailyPower, effortRules, garmentLimit, learned, loadDiscount, protectionStats, protectionType } from "./sheet-passives";
+import { capacity, healthBonuses, powerAttributes, effortRules, garmentLimit, learned, loadDiscount, protectionStats, protectionType } from "./sheet-passives";
 import { weaponSpaces } from "./weapon-modifications";
 
 export type Attribute = "AGI" | "FOR" | "INT" | "PRE" | "VIG";
@@ -65,6 +65,7 @@ export type Item = {
   targetItemId?: string;
   passiveChoice?: string;
   dailyActive?: boolean;
+  usePresence?: boolean;
   equipped?: boolean;
   attuned?: boolean;
   accessorySkill?: string;
@@ -177,11 +178,7 @@ export function activeAccessories(agent: Agent) {
   });
 }
 export function effectiveAttributes(agent: Agent): Record<Attribute, number> {
-  const result = { ...agent.attributes };
-  if (learned(agent,"knowledge")) result.INT++;
-  if (learned(agent,"lifter") && result.FOR < 3) result.FOR++;
-  const daily = dailyPower(agent);
-  if (daily && (daily.key === "scar" || (daily.key === "macabre" && daily.stat === "INT"))) result[daily.stat]++;
+  const result = powerAttributes(agent);
   const curses: Partial<Record<string, Attribute>> = {
     Pujança: "FOR",
     Destreza: "AGI",
@@ -278,7 +275,7 @@ export function maximums(a: Agent): Record<Resource, number> {
       b[0] +
         vig +
         levels * (b[1] + (s ? 0 : vig)) +
-        a.adjustments.pv +
+        a.adjustments.pv + healthBonuses(a,effectiveAttributes(a)).reduce((sum,[,n])=>sum+n,0) +
         accessoryResourceBonus(a, "pv"),
     ),
     pe: Math.max(
@@ -311,7 +308,7 @@ export function maximumFormula(a: Agent, key: Resource) {
       ? ` ${adjustment > 0 ? "+" : "−"} ajuste ${Math.abs(adjustment)}`
       : "";
   if (key === "pv")
-    return `${b[0]} + VIG ${vigor}${advances ? ` + ${advances} avanço${advances > 1 ? "s" : ""} × (${b[1]}${survivor ? "" : ` + VIG ${vigor}`})` : ""}${suffix}${accessoryResourceBonus(a, "pv") ? ` + acessórios ${accessoryResourceBonus(a, "pv")}` : ""}`;
+    return `${b[0]} + VIG ${vigor}${advances ? ` + ${advances} avanço${advances > 1 ? "s" : ""} × (${b[1]}${survivor ? "" : ` + VIG ${vigor}`})` : ""}${suffix}${healthBonuses(a,effectiveAttributes(a)).map(([name,n])=>` ${n<0?"−":"+"} ${name} ${Math.abs(n)}`).join("")}${accessoryResourceBonus(a, "pv") ? ` + acessórios ${accessoryResourceBonus(a, "pv")}` : ""}`;
   if (key === "san")
     return `${b[4]}${advances ? ` + ${advances} avanço(s) × ${b[5]}` : ""}${suffix}`;
   const effort = effortRules(a,effectiveAttributes(a));

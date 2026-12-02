@@ -96,6 +96,7 @@ const schema = z.object({
         accessoryType: z.enum(["Vestimenta", "Utensílio"]).optional(),
         targetItemId: z.string().max(200).optional(),
         passiveChoice: z.string().max(100).optional(),
+        usePresence: z.boolean().optional(),
         dailyActive: z.boolean().optional(),
         equipped: z.boolean().optional(),
         attuned: z.boolean().optional(),

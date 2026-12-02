@@ -466,7 +466,7 @@ export function reviewedPowerRule(
   if (name === "sangue de ferro")
     return passive(
       affinity ? skill(["Fortitude"], "5") : [],
-      "O aumento permanente de PV deve constar nos ajustes da ficha. Com afinidade, o mestre considera a imunidade a venenos e doenças.",
+      "O aumento de PV já está incluído no máximo da ficha. Com afinidade, o mestre considera a imunidade a venenos e doenças.",
     );
   if (name === "pernas para que te quero")
     return passive([
@@ -674,7 +674,7 @@ export function reviewedPowerRule(
   if (name === "vitalidade reforcada")
     return passive(
       skill(["Fortitude"], "2"),
-      "O aumento permanente de PV deve constar nos ajustes da ficha.",
+      "O aumento de PV já está incluído no máximo da ficha.",
     );
   if (name === "pancada forte")
     return {
