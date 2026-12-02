@@ -1,4 +1,5 @@
 import { capacity, healthBonuses, powerAttributes, effortRules, garmentLimit, learned, loadDiscount, protectionStats, protectionType } from "./sheet-passives";
+import {resourceBase,type ResourceBases} from "./resource-base";
 import { weaponSpaces } from "./weapon-modifications";
 
 export type Attribute = "AGI" | "FOR" | "INT" | "PRE" | "VIG";
@@ -66,6 +67,8 @@ export type Item = {
   passiveChoice?: string;
   dailyActive?: boolean;
   usePresence?: boolean;
+  resourceBases?: ResourceBases;
+  chosenSkill?: string;
   equipped?: boolean;
   attuned?: boolean;
   accessorySkill?: string;
@@ -261,62 +264,43 @@ const bases: Record<ClassName, number[]> = {
   Ocultista: [12, 2, 4, 4, 20, 5, 10, 5],
   Sobrevivente: [8, 2, 2, 1, 8, 2, 4, 2],
 };
-export function maximums(a: Agent): Record<Resource, number> {
-  const b = bases[a.className];
-  const s = a.className === "Sobrevivente";
-  const levels = s
-    ? Math.max(0, a.stage - 1)
-    : Math.max(0, (a.nex === 99 ? 20 : a.nex / 5) - 1);
-  const vig = effectiveAttributes(a).VIG,
-    effort = effortRules(a,effectiveAttributes(a)), pre = effort.score;
-  return {
-    pv: Math.max(
-      1,
-      b[0] +
-        vig +
-        levels * (b[1] + (s ? 0 : vig)) +
-        a.adjustments.pv + healthBonuses(a,effectiveAttributes(a)).reduce((sum,[,n])=>sum+n,0) +
-        accessoryResourceBonus(a, "pv"),
-    ),
-    pe: Math.max(
-      0,
-      b[2] +
-        pre +
-        levels * (b[3] + (s ? 0 : pre)) +
-        a.adjustments.pe + effort.bonus +
-        accessoryResourceBonus(a, "pe"),
-    ),
-    san: Math.max(0, b[4] + levels * b[5] + a.adjustments.san),
-    pd: Math.max(
-      0,
-      b[6] + pre + levels * (b[7] + (s ? 0 : pre)) + a.adjustments.pd + effort.bonus + accessoryResourceBonus(a,"pe"),
-    ),
+function resourceCalculation(a:Agent) {
+  const stats=effectiveAttributes(a), effort=effortRules(a,stats);
+  const effortStats={...stats,PRE:powerAttributes(a).PRE};
+  const attributesByResource={
+    pv:resourceBase(a,"pv",stats,"VIG"),
+    pe:resourceBase(a,"pe",effortStats,effort.attribute),
+    pd:resourceBase(a,"pd",effortStats,effort.attribute)
+  };
+  const bonuses={pv:healthBonuses(a,stats), pe:effort.bonuses, pd:effort.bonuses, san:[]};
+  const survivor=a.className==="Sobrevivente";
+  const advances=survivor ? Math.max(0,a.stage-1) : Math.max(0,(a.nex===99 ? 20 : a.nex/5)-1);
+  const b=bases[a.className];
+  return (key:Resource) => {
+    const index={pv:0,pe:2,san:4,pd:6}[key];
+    const stat=key==="san" ? undefined : attributesByResource[key];
+    const value=stat?.score || 0;
+    const perAdvance=b[index+1]+(survivor ? 0 : value);
+    const extras:[string,number][]=[...bonuses[key]];
+    if(key!=="san") {
+      const equipment=accessoryResourceBonus(a,key==="pv" ? "pv" : "pe");
+      if(equipment) extras.push(["acessórios",equipment]);
+    }
+    if(a.adjustments[key]) extras.push(["ajuste",a.adjustments[key]]);
+    const total=b[index]+value+advances*perAdvance+extras.reduce((sum,[,n])=>sum+n,0);
+    const formula=[String(b[index])];
+    if(stat) formula.push(`+ ${stat.attribute} ${value}${stat.source ? " ("+stat.source+")" : ""}`);
+    if(advances) formula.push(`+ ${advances} avanço(s) × (${b[index+1]}${stat && !survivor ? " + "+stat.attribute+" "+value : ""})`);
+    for(const [name,n] of extras) formula.push(`${n<0?"−":"+"} ${name} ${Math.abs(n)}`);
+    return {value:Math.max(key==="pv" ? 1 : 0,total),formula:formula.join(" ")};
   };
 }
-function advancementCount(a: Agent) {
-  return a.className === "Sobrevivente"
-    ? Math.max(0, a.stage - 1)
-    : Math.max(0, (a.nex === 99 ? 20 : a.nex / 5) - 1);
+export function maximums(a:Agent):Record<Resource,number> {
+  const calc=resourceCalculation(a);
+  return {pv:calc("pv").value,pe:calc("pe").value,san:calc("san").value,pd:calc("pd").value};
 }
-export function maximumFormula(a: Agent, key: Resource) {
-  const b = bases[a.className],
-    survivor = a.className === "Sobrevivente",
-    advances = advancementCount(a),
-    adjustment = a.adjustments[key],
-    vigor = effectiveAttributes(a).VIG,
-    suffix = adjustment
-      ? ` ${adjustment > 0 ? "+" : "−"} ajuste ${Math.abs(adjustment)}`
-      : "";
-  if (key === "pv")
-    return `${b[0]} + VIG ${vigor}${advances ? ` + ${advances} avanço${advances > 1 ? "s" : ""} × (${b[1]}${survivor ? "" : ` + VIG ${vigor}`})` : ""}${suffix}${healthBonuses(a,effectiveAttributes(a)).map(([name,n])=>` ${n<0?"−":"+"} ${name} ${Math.abs(n)}`).join("")}${accessoryResourceBonus(a, "pv") ? ` + acessórios ${accessoryResourceBonus(a, "pv")}` : ""}`;
-  if (key === "san")
-    return `${b[4]}${advances ? ` + ${advances} avanço(s) × ${b[5]}` : ""}${suffix}`;
-  const effort = effortRules(a,effectiveAttributes(a));
-  const stat = effort.attribute + " " + effort.score;
-  const base = key === "pe" ? 2 : 6;
-  const bonuses = effort.bonuses.map(([name,n]) => ` + ${name} ${n}`).join("");
-  const extra = accessoryResourceBonus(a,"pe");
-  return `${b[base]} + ${stat}${advances ? ` + ${advances} avanço(s) × (${b[base+1]}${survivor ? "" : " + "+stat})` : ""}${suffix}${bonuses}${extra ? " + acessórios "+extra : ""}`;
+export function maximumFormula(a:Agent,key:Resource) {
+  return resourceCalculation(a)(key).formula;
 }
 export function die(sides: number) {
   const limit = Math.floor(4294967296 / sides) * sides;

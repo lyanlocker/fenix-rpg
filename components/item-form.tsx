@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Modal } from "./ui";
 import { skillAttributes, damage, accessoryType, type Item } from "@/lib/rules";
 import { isAttributeIncrease, isDailyChoice, passiveChoices, matchesPower, protectionType } from "@/lib/sheet-passives";
+import {baseChoices,customResourcePower,type ResourceBases} from "@/lib/resource-base";
 import { effectiveCategory } from "@/lib/curses";
 import { availableModifications, weaponType } from "@/lib/weapon-modifications";
 export default function ItemForm({
@@ -139,6 +140,14 @@ export default function ItemForm({
           {text("source", "Fonte / autoria")}
           {text("category", "Categoria")}
           {i.kind === "Poder" && !choices.length && text("element","Elemento paranormal (quando aplicável)")}
+          {customResourcePower(i) && <details className="span-all"><summary>Atributo-base de recursos deste poder</summary>
+            <p className="hint">Configure os recursos que a descrição altera. A escolha para PE vale também para PD, salvo se o poder definir uma regra específica de Determinação.</p>
+            {(["pv","pe","pd"] as const).map(key=><label key={key}>Atributo de {key.toUpperCase()}
+              <select value={i.resourceBases?.[key] || ""} onChange={e=>setI({...i,resourceBases:{...i.resourceBases,[key]:e.target.value as ResourceBases[typeof key] || undefined}})}>
+                <option value="">Usar a regra da ficha</option>
+                {baseChoices.map(choice=><option key={choice}>{choice}</option>)}
+              </select></label>)}
+          </details>}
           {!!choices.length && <label>
             {daily ? "Elemento da etapa diária" : matchesPower(i,"rational") ? "Atributo dos PE / PD" : "Opção que altera o cálculo da ficha"}
             <select value={i.passiveChoice || ""} onChange={e=>setI({...i,passiveChoice:e.target.value || undefined,...(matchesPower(i,"enhancement") ? {element:e.target.value || undefined} : {}),dailyActive:i.dailyActive && !!e.target.value})}>
@@ -146,6 +155,10 @@ export default function ItemForm({
               {choices.map(choice=><option key={choice}>{choice}</option>)}
             </select>
           </label>}
+          {(matchesPower(i,"knowledge") || (matchesPower(i,"enhancement") && i.attuned)) && <label>Perícia com atributo substituído
+            <select value={i.chosenSkill || ""} onChange={e=>setI({...i,chosenSkill:e.target.value || undefined})}>
+              <option value="">Escolha uma perícia</option>{Object.keys(skillAttributes).map(s=><option key={s}>{s}</option>)}
+            </select></label>}
           {matchesPower(i,"macabre") && <label className="check"><input type="checkbox" checked={!!i.usePresence} onChange={e=>setI({...i,usePresence:e.target.checked})}/>Manter o atributo habitual de esforço durante a etapa</label>}
           {daily && i.passiveChoice && <label className="check"><input type="checkbox" checked={!!i.dailyActive} onChange={e=>setI({...i,dailyActive:e.target.checked})}/>Etapa diária realizada (desmarque ao encerrar o efeito)</label>}
           {inventory && (matchesPower(i,"utility") || matchesPower(i,"favorite")) && <label>Item beneficiado

@@ -747,6 +747,15 @@ export function powerRule(stored: Item, agent?: Agent): PowerRule {
       warning:
         "Use a arma Instrumento Elétrico de Combate: ataque com Artes/PRE, 2d8 + PRE de dano de Energia. Preserve o bônus de PRE já escrito na fórmula da arma; não some duas vezes.",
     };
+  if (id === "book-3d1681506793b455")
+    return {
+      ...rule,
+      action: "move",
+      pe: 4,
+      manual: true,
+      warning:
+        "Energize e use a carta escolhida. O mestre resolve o efeito da carta.",
+    };
   const reviewed = reviewedPowerRule(name, item, agent, rule, useAffinity);
   if (reviewed) return reviewed;
   // Book entries include inherited styles, multi-column extracts and conditional
@@ -758,7 +767,12 @@ export function powerRule(stored: Item, agent?: Agent): PowerRule {
       manual: true,
       warning:
         "Esta habilidade precisa de uma regra específica do mestre para seus efeitos. O texto e os custos ficam registrados; configure os bônus em Efeitos de itens e habilidades antes de automatizá-los.",
-      ...(/uma rodada|minuto|hora/.test(text)
+      ...(/\b(?:gastar?|gastando|gaste|leva|exige|requer|demora)\s+(?:pelo menos\s+)?(?:uma? rodada(?: completa)?|(?:\d+|um|uma|dois|duas) (?:minutos?|horas?))\b/.test(
+        text,
+      ) ||
+      /\b(?:rodadas?|minutos?|horas?)\b/.test(
+        normalizePower(item.execution || ""),
+      )
         ? {
             blocked:
               "Esta execução leva mais tempo do que uma ação comum; configure a regra com o mestre.",

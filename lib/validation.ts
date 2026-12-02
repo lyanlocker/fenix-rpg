@@ -1,4 +1,5 @@
 import { validItemImage, itemImageLimit } from "./item-image-value";
+import {baseChoices} from "./resource-base";
 import { z } from "zod";
 import type { Agent } from "./rules";
 const num = z.number().finite();
@@ -96,6 +97,8 @@ const schema = z.object({
         accessoryType: z.enum(["Vestimenta", "Utensílio"]).optional(),
         targetItemId: z.string().max(200).optional(),
         passiveChoice: z.string().max(100).optional(),
+        resourceBases: z.object({pv:z.enum(baseChoices).optional(),pe:z.enum(baseChoices).optional(),pd:z.enum(baseChoices).optional()}).optional(),
+        chosenSkill: z.string().max(100).optional(),
         usePresence: z.boolean().optional(),
         dailyActive: z.boolean().optional(),
         equipped: z.boolean().optional(),
