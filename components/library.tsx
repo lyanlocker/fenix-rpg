@@ -5,7 +5,8 @@ import { useGame } from "./game-shell";
 import { parseCatalog, normalize } from "@/lib/catalog";
 import { bookCatalog, bookNames } from "@/lib/books";
 import { protectionType } from "@/lib/sheet-passives";
-import { elements, matchesElement } from "@/lib/catalog-elements";
+import ElementFilter from "./element-filter";
+import { matchesElement } from "@/lib/catalog-elements";
 import type { Item } from "@/lib/rules";
 import { Modal, download } from "./ui";
 import ItemForm from "./item-form";
@@ -95,7 +96,6 @@ export function LibraryContent({
             value={filter}
             onChange={(e) => {
               setFilter(e.target.value);
-              setElement("");
               setSubtype("");
               setPage(0);
             }}
@@ -139,21 +139,7 @@ export function LibraryContent({
             ))}
           </select>
         </label>
-        <label>
-          Elemento
-          <select
-            value={element}
-            onChange={(e) => {
-              setElement(e.target.value);
-              setPage(0);
-            }}
-          >
-            <option value="">Todos os elementos</option>
-            {elements.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
+        <ElementFilter value={element} onChange={value => {setElement(value); setPage(0);}} />
       </div>
       <div className="actions">
         <button

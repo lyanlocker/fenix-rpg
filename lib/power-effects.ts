@@ -4,6 +4,7 @@ import {
   effectiveAttributes,
   skillAttributes,
   agentDefense,
+  monstrousDefense,
   maximums,
   type Agent,
   type Attribute,
@@ -288,11 +289,12 @@ export function attributeForAttack(
 export function combatDefense(
   a: Agent,
   e: Encounter,
-  p: Pick<Participant, "id" | "defense" | "protectionDefenseAtJoin">,
+  p: Pick<Participant, "id" | "defense" | "protectionDefenseAtJoin" | "monstrousDefenseAtJoin">,
 ) {
   const modifiers = powerContributions(a, e, p);
   const base =
-    p.defense === undefined ? agentDefense(a) : p.defense + protectionStats(a).defense - (p.protectionDefenseAtJoin || 0);
+    p.defense === undefined ? agentDefense(a) : p.defense + protectionStats(a).defense - (p.protectionDefenseAtJoin || 0)
+      + monstrousDefense(a) - (p.monstrousDefenseAtJoin || 0);
   return (
     base +
     fixedBonus(modifiers, "defense", a) +

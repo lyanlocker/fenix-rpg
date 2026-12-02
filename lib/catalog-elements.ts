@@ -17,19 +17,82 @@ const variable = new Set([
   "book-5075179c3910dfba",
   "book-ce03dc7a32ebdeb8",
 ]);
-export function catalogElement(item: Item) {
-  return item.element?.trim() || byId[item.catalogId || item.id];
+type Element = (typeof elements)[number];
+
+function namedElement(value?: string) {
+  return elements.find((e) => e.toLowerCase() === value?.trim().toLowerCase());
 }
+
+export function monstrousElement(item?: Item): Element | undefined {
+  if (!item || item.kind !== "Poder") return;
+  const id = item.catalogId || item.id;
+  if (
+    !["book-9ba741dbe6ee2dfe", "book-0dccc417d21c9253"].includes(id) &&
+    (item.catalogId || !["Ser Amaldiçoado", "Ser Macabro"].includes(item.name))
+  )
+    return;
+  const explicit = namedElement(item.passiveChoice || item.element);
+  if (explicit) return explicit === "Medo" ? undefined : explicit;
+  // Older personalized sheets kept the chosen branch as a standalone heading.
+  const sections = new Set(
+    Array.from(
+      (item.notes || "").matchAll(
+        /^[ \t]*(sangue|morte|conhecimento|energia)[ \t]*:/gim,
+      ),
+      (m) => namedElement(m[1]),
+    ),
+  );
+  return sections.size === 1 ? [...sections][0] : undefined;
+}
+
+export function catalogElement(item: Item) {
+  const id = item.catalogId || item.id;
+  const chosen =
+    id === "book-38390ab3c4672097"
+      ? namedElement(
+          item.name.match(
+            /^Resistir a\s+<?(Conhecimento|Energia|Morte|Sangue)>?$/i,
+          )?.[1],
+        )
+      : undefined;
+  return (
+    item.element?.trim() ||
+    monstrousElement(item) ||
+    chosen ||
+    (variable.has(id) && namedElement(item.passiveChoice)) ||
+    byId[id] ||
+    undefined
+  );
+}
+
+function containsElement(value: string | undefined, filter: string) {
+  return value
+    ?.toLowerCase()
+    .split(/\s*[,/+|]\s*|\s+(?:e|ou)\s+/)
+    .some((part) => part.trim() === filter);
+}
+
 export function matchesElement(item: Item, filter: string) {
   if (!filter) return true;
+  const target = namedElement(filter)?.toLowerCase();
+  if (!target) return false;
   const id = item.catalogId || item.id;
   const value = catalogElement(item);
-  if (value)
-    return value
-      .toLocaleLowerCase()
-      .split(/\s*[,/+|]\s*|\s+e\s+/)
-      .includes(filter.toLocaleLowerCase());
+  if (containsElement(value, target)) return true;
+  if (
+    item.enhancements?.some(
+      (curse) =>
+        curse.subtype === "Maldição" &&
+        containsElement(
+          byId[curse.catalogId || curse.id] || curse.element,
+          target,
+        ),
+    )
+  )
+    return true;
   return (
-    variable.has(id) && (id !== "book-38390ab3c4672097" || filter !== "Medo")
+    !value &&
+    variable.has(id) &&
+    (id !== "book-38390ab3c4672097" || target !== "medo")
   );
 }

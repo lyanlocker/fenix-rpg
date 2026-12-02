@@ -1,3 +1,4 @@
+import { monstrousElement } from "./catalog-elements";
 import { drawCardsId, sheetInventory } from "./books";
 import type { Agent, Attribute, Item } from "./rules";
 
@@ -210,7 +211,8 @@ export function isAttributeIncrease(item: Item) {
   );
 }
 export function elementChoice(item?: Item) {
-  const element = item?.passiveChoice || item?.element;
+  const element =
+    item?.passiveChoice || item?.element || monstrousElement(item);
   return element && Object.hasOwn(elementStat, element)
     ? elementStat[element]
     : undefined;
@@ -256,7 +258,16 @@ function monstrousStage(a: Agent) {
   for (const [key, item] of [
     ["scar", scar],
     ["experiment", experiment],
-    ["macabre", curse?.passiveChoice ? curse : macabre || curse],
+    [
+      "macabre",
+      curse?.passiveChoice
+        ? curse
+        : macabre?.passiveChoice
+          ? macabre
+          : monstrousElement(curse)
+            ? curse
+            : macabre || curse,
+    ],
   ] as const) {
     const stat = elementChoice(item);
     if (item && stat)
@@ -264,7 +275,12 @@ function monstrousStage(a: Agent) {
         key,
         stat,
         active:
-          !!item.dailyActive || (key === "macabre" && !!learned(a, "horrific")),
+          !!item.dailyActive ||
+          (key === "macabre" &&
+            ([curse, macabre].some(
+              (power) => power?.dailyActive && elementChoice(power) === stat,
+            ) ||
+              !!learned(a, "horrific"))),
       };
   }
 }

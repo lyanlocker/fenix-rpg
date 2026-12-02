@@ -1,3 +1,4 @@
+import { catalogElement } from "./catalog-elements";
 import { accessoryType, type Item, type ItemEnhancement } from "./rules";
 
 const baseWeaponCurses = new Set([
@@ -85,7 +86,8 @@ for (const name of ["Lancinante", "Predadora", "Sanguinária"])
   baseElements[name] = "Sangue";
 
 export function curseElement(item: Item) {
-  if (item.element) return item.element;
+  const element = catalogElement(item);
+  if (element) return element;
   if (item.bookId === "01") return baseElements[item.name] || "";
   if (item.bookId === "05") {
     if ((item.page || 0) <= 181) return "Sangue";
