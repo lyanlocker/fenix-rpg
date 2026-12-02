@@ -1,4 +1,5 @@
 "use client";
+import { sheetInventory } from "@/lib/books";
 import PowerModifierEditor from "./power-modifier-editor";
 import { configuredPowerRule } from "@/lib/power-rules";
 import { useState } from "react";
@@ -187,7 +188,7 @@ function CombatRuleEditor({
     if (!stored) return [];
     const face = combatFace(stored, p);
     const options = new Map(combatOptions(face).map((o) => [o.id, o]));
-    return face.inventory
+    return sheetInventory(face)
       .filter((i) => i.kind !== "Arma")
       .map((item) => ({ item, owner: p.name, option: options.get(item.id) }));
   });
@@ -207,15 +208,14 @@ function CombatRuleEditor({
             action: source.option?.action || "standard",
             pe: source.option?.pe ?? source.item.cost ?? 0,
             effect:
-              source.item.kind === "Poder"
+              source.option?.effect === "heal" || source.option?.effect === "grant"
+                ? source.option.effect : source.item.kind === "Poder"
                 ? "power"
-                : source.option?.effect === "grant"
-                  ? "grant"
-                  : "heal",
+                : "heal",
             modifiers: source.option?.power?.modifiers || [],
             duration: source.option?.power?.duration || "attack",
             condition: source.option?.power?.condition || "",
-            passive: false,
+            passive: !!source.option?.power?.passive,
             formula: source.option?.formula || "1d6",
             grant: source.option?.grant || "standard",
             target:

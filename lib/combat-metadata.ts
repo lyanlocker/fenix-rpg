@@ -1,3 +1,4 @@
+import { sheetInventory } from "./books";
 import { bookCatalog } from "./books";
 import {
   effectiveAttributes,
@@ -48,6 +49,10 @@ export function combatItem(item: Item): Item {
   if (source) {
     result.catalogId ||= source.id;
     result.bookId ||= source.bookId;
+    result.subtype ||= source.subtype;
+    result.track ||= source.track;
+    result.nex ??= source.nex;
+    result.stage ??= source.stage;
     if (legacyNotes[source.id] === item.notes) result.notes = source.notes;
   }
   if (!result.execution?.trim()) {
@@ -139,7 +144,7 @@ export function combatSkillAttribute(
   const values = effectiveAttributes(a);
   return alternative &&
     values[alternative.attr] > values[original] &&
-    a.inventory.some(
+    sheetInventory(a).some(
       (i) =>
         i.kind === "Poder" &&
         i.quantity > 0 &&

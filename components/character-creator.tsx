@@ -66,10 +66,11 @@ export default function CharacterCreator() {
     }
     setBusy(true);
     try {
+      const created = addBenefits(a);
       await game.save("agents", {
-        ...addBenefits(a),
+        ...created,
         name: a.name.trim(),
-        resources: maximums(a),
+        resources: maximums(created),
       });
       router.push("/agentes/" + a.id);
     } catch (e) {

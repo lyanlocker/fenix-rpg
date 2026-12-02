@@ -1,3 +1,4 @@
+import { sheetInventory } from "./books";
 import type { Agent, Attribute, Item } from "./rules";
 
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
@@ -39,7 +40,7 @@ function eligible(agent: Agent, item: Item) {
     (agent.className !== "Sobrevivente" || (item.stage || 1) <= agent.stage);
 }
 export function learned(agent: Agent, power: Power) {
-  return agent.inventory.find(i => matchesPower(i,power) && eligible(agent,i));
+  return sheetInventory(agent).find(i => matchesPower(i,power) && eligible(agent,i));
 }
 const protections = {
   light: {id:"legacy-core-item-007",names:["Proteção leve","Armadura leve","Colete leve"],defense:5,rd:0},

@@ -49,6 +49,7 @@ import { Modal, download } from "./ui";
 import AgentEditor from "./agent-editor";
 import ItemForm from "./item-form";
 import { categoryDiscount, garmentLimit, matchesPower, protectionStats, protectionType, wearProtection } from "@/lib/sheet-passives";
+import { sheetInventory } from "@/lib/books";
 import { CatalogPicker } from "./library";
 import ConditionManager from "./condition-manager";
 import CursePicker from "./curse-picker";
@@ -414,7 +415,7 @@ export default function CharacterSheet({ id }: { id: string }) {
       accessoryBonus: 2,
     });
   }
-  const items = a.inventory.filter((i) =>
+  const items = (section === "Poderes" ? sheetInventory(a) : a.inventory).filter((i) =>
     section === "Inventário"
       ? i.kind === "Item" && i.subtype !== "Maldição"
       : section === "Armas"
@@ -806,7 +807,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                             <Pencil size={16} />
                           </button>
                           <button
-                            disabled={busy}
+                            disabled={busy || !a.inventory.some(entry=>entry.id===i.id)}
                             aria-label={"Remover " + i.name + " da ficha"}
                             title="Remover da ficha"
                             onClick={() => removeItem(i.id)}

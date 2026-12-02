@@ -1,3 +1,4 @@
+import { sheetInventory } from "./books";
 import { protectionStats } from "./sheet-passives";
 import {
   effectiveAttributes,
@@ -11,7 +12,7 @@ import {
 import type { Encounter, Participant } from "./model";
 import type { CombatEffect, CombatRule } from "./combat-actions";
 import { turnKey } from "./combat-actions";
-import { combatRuleName, combatSkillAttribute } from "./combat-metadata";
+import { combatItem, combatRuleName, combatSkillAttribute } from "./combat-metadata";
 import { weaponType } from "./weapon-modifications";
 import {
   powerRule,
@@ -63,7 +64,8 @@ export function passivePowerContributions(
 ): Contribution[] {
   const result: Contribution[] = [];
   const sources = new Set<string>();
-  for (const item of a.inventory) {
+  for (const raw of sheetInventory(a)) {
+    const item = combatItem(raw);
     if (
       item.kind !== "Poder" ||
       item.quantity < 1 ||

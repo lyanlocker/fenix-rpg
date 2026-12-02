@@ -1,3 +1,4 @@
+import { sheetInventory } from "./books";
 import type { Agent, Attribute, Item } from "./rules";
 import { effectiveAttributes } from "./rules";
 import { combatItem, combatRuleName } from "./combat-metadata";
@@ -963,7 +964,7 @@ export function powerAmount(value: string, a: Agent) {
   throw Error("Este bônus não é um valor fixo.");
 }
 export function eclecticMax(a: Agent) {
-  const engineering = a.inventory.some(
+  const engineering = sheetInventory(a).some(
     (i) =>
       i.kind === "Poder" &&
       i.quantity > 0 &&
@@ -1011,7 +1012,7 @@ export function resolvePower(
   }
   if (
     (rule.weaponChoice || rule.ritualChoice) &&
-    !a.inventory.some(
+    !sheetInventory(a).some(
       (i) =>
         i.id === selection.weaponId &&
         i.kind === (rule.ritualChoice ? "Ritual" : "Arma") &&
