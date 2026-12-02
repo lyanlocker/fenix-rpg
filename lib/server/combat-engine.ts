@@ -1,3 +1,4 @@
+import {ritualAttribute} from "../sheet-passives";
 import { combatRuleName, combatSkillAttribute } from "../combat-metadata";
 import { giftDefinition, giftUses } from "../jianghu-gifts";
 import { resolvePower, modifierLabel, powerAmount } from "../power-rules";
@@ -888,6 +889,7 @@ export function executeCombatCommand(
           if (command.followUpHitId)
             event.text += ` Segurar o Gatilho: acerto anterior confirmado, custo de ${cost} ${face.determination ? "PD" : "PE"}.`;
           if (ritual) {
+            const attribute = ritualAttribute(face);
             const dc =
               10 +
               (face.className === "Sobrevivente"
@@ -895,8 +897,8 @@ export function executeCombatCommand(
                 : face.nex === 99
                   ? 20
                   : Math.max(1, Math.floor(face.nex / 5))) +
-              effectiveAttributes(face).PRE +
-              fixedBonus(contributions, "attribute", face, option.item, "PRE") +
+              effectiveAttributes(face)[attribute] +
+              fixedBonus(contributions, "attribute", face, option.item, attribute) +
               fixedBonus(contributions, "ritualDC", face, option.item);
             event.text += ` DT do ritual: ${dc}. Custo: ${cost} ${face.determination ? "PD" : "PE"}${ritualDiscount ? ` (ajuste de ${ritualDiscount})` : ""}.`;
           }

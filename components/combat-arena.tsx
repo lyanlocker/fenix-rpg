@@ -270,7 +270,7 @@ export default function CombatArena({
     category === "powers"
       ? o.item?.kind === "Poder" &&
         (powerGroup === "all" ||
-          (o.item.subtype?.includes("Habilidade") ? "abilities" : "powers") ===
+          (o.item.subtype?.trim().toLowerCase() === "habilidade de trilha" ? "abilities" : "powers") ===
             powerGroup) &&
         normalizeCombatName(`${o.name} ${o.item.subtype || ""}`).includes(
           normalizeCombatName(powerSearch),

@@ -1,3 +1,5 @@
+import {dailyPower,elementChoice,learned,matchesPower} from "./sheet-passives";
+import { sheetInventory } from "./books";
 import { bookCatalog } from "./books";
 import {
   effectiveAttributes,
@@ -48,6 +50,10 @@ export function combatItem(item: Item): Item {
   if (source) {
     result.catalogId ||= source.id;
     result.bookId ||= source.bookId;
+    result.subtype ||= source.subtype;
+    result.track ||= source.track;
+    result.nex ??= source.nex;
+    result.stage ??= source.stage;
     if (legacyNotes[source.id] === item.notes) result.notes = source.notes;
   }
   if (!result.execution?.trim()) {
@@ -130,6 +136,13 @@ export function combatSkillAttribute(
   fallback?: Attribute,
 ): Attribute {
   const original = fallback || skillAttributes[skill] || "INT";
+  if(learned(a,"knowledge")?.chosenSkill===skill) return "INT";
+  const improved=sheetInventory(a).find(i=>matchesPower(i,"enhancement") && i.quantity>0 && i.attuned && a.nex>=50 && (i.nex||0)<=a.nex && i.chosenSkill===skill);
+  if(improved) return improved.passiveChoice==="Medo" ? "PRE" : elementChoice(improved) || original;
+  if(skill==="Enganação") {
+    const stage=dailyPower(a);
+    if(stage?.key==="macabre" && stage.stat==="INT" && learned(a,"macabre") && effectiveAttributes(a).INT>effectiveAttributes(a)[original]) return "INT";
+  }
   const alternative =
     skill === "Vontade"
       ? { name: "racionalidade inflexivel", attr: "INT" as const }
@@ -139,7 +152,7 @@ export function combatSkillAttribute(
   const values = effectiveAttributes(a);
   return alternative &&
     values[alternative.attr] > values[original] &&
-    a.inventory.some(
+    sheetInventory(a).some(
       (i) =>
         i.kind === "Poder" &&
         i.quantity > 0 &&

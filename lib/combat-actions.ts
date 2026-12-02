@@ -1,3 +1,4 @@
+import { sheetInventory } from "./books";
 import { learned, protectionType } from "./sheet-passives";
 import {
   powerRule,
@@ -185,7 +186,8 @@ const minimumNex: Record<string, number> = {
   "sempre alerta": 99,
   "fluxo de poder": 60,
 };
-function eligible(a: Agent, i: Item) {
+function eligible(a: Agent, stored: Item) {
+  const i = stored.kind === "Poder" && stored.catalogId && !stored.subtype ? combatItem(stored) : stored;
   return (
     i.quantity > 0 &&
     !(a.className === "Sobrevivente" && (i.stage || 1) > a.stage) &&
@@ -202,7 +204,7 @@ export function hasPower(
   name: string,
   overrides?: Record<string, CombatRule>,
 ) {
-  return a.inventory.some(
+  return sheetInventory(a).some(
     (i) =>
       i.kind === "Poder" &&
       !overrides?.[i.id] &&
@@ -436,7 +438,7 @@ export function combatOptions(
       description: `Medicina (INT), DT 20 + 5 por estabilização nesta cena. Retira morrendo e inconsciente e deixa com 1 PV. ${hasMedicineKit(a) ? "Kit de Medicina disponível." : "Sem kit: −5 no teste."}`,
     },
   ];
-  const bloodPowers = a.inventory.filter(
+  const bloodPowers = sheetInventory(a).filter(
     (i) =>
       i.kind === "Poder" &&
       eligible(a, i) &&
@@ -510,7 +512,7 @@ export function combatOptions(
       description:
         "Descreva uma ação não listada. O custo corresponde à aba escolhida; o mestre confere alcance, efeitos e eventual teste.",
     });
-  for (const stored of a.inventory) {
+  for (const stored of sheetInventory(a)) {
     const item = combatItem(stored);
     if (!eligible(a, item)) continue;
     const gift = giftDefinition(item);
@@ -723,7 +725,7 @@ export function combatOptions(
   return options;
 }
 export function effortLimit(a: Agent, ritual = false) {
-  const death = a.inventory.find(
+  const death = sheetInventory(a).find(
     (i) =>
       eligible(a, i) &&
       normalizeCombatName(combatRuleName(i)) === "encarar a morte",
@@ -736,7 +738,7 @@ export function effortLimit(a: Agent, ritual = false) {
         : Math.max(1, Math.floor(a.nex / 5))) +
     (death ? (death.attuned && a.nex >= 50 ? 3 : 1) : 0) +
     (hasPower(a, "Dedicação") ? 1 : 0) +
-    (learned(a,"core")?.passiveChoice === "Coração Energético" ? 2 : 0) +
+    (learned(a,"core")?.passiveChoice === "Coração Energético" ? (learned(a,"creature") ? 4 : 2) : 0) +
     (ritual && hasPower(a, "Presença Poderosa")
       ? effectiveAttributes(a).PRE
       : 0)

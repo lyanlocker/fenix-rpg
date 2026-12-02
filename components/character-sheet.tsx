@@ -48,7 +48,8 @@ import type { Roll } from "@/lib/model";
 import { Modal, download } from "./ui";
 import AgentEditor from "./agent-editor";
 import ItemForm from "./item-form";
-import { categoryDiscount, garmentLimit, matchesPower, protectionStats, protectionType, wearProtection } from "@/lib/sheet-passives";
+import { passiveChoices, alignDailyStage, categoryDiscount, garmentLimit, matchesPower, protectionStats, protectionType, wearProtection } from "@/lib/sheet-passives";
+import { sheetInventory } from "@/lib/books";
 import { CatalogPicker } from "./library";
 import ConditionManager from "./condition-manager";
 import CursePicker from "./curse-picker";
@@ -298,8 +299,8 @@ export default function CharacterSheet({ id }: { id: string }) {
     try {
       if (p.inventory && !p.resources) {
         const capped = maximums({...agent,...p});
-        if (agent.resources.pe > capped.pe || agent.resources.pd > capped.pd)
-          p = {...p, resources:{...agent.resources, pe:Math.min(agent.resources.pe,capped.pe), pd:Math.min(agent.resources.pd,capped.pd)}};
+        if (agent.resources.pv > capped.pv || agent.resources.pe > capped.pe || agent.resources.pd > capped.pd)
+          p = {...p, resources:{...agent.resources, pv:Math.min(agent.resources.pv,capped.pv), pe:Math.min(agent.resources.pe,capped.pe), pd:Math.min(agent.resources.pd,capped.pd)}};
       }
       const updated =
         otherFace && faceAvailable && stored?.alternate
@@ -414,7 +415,7 @@ export default function CharacterSheet({ id }: { id: string }) {
       accessoryBonus: 2,
     });
   }
-  const items = a.inventory.filter((i) =>
+  const items = (section === "Poderes" ? sheetInventory(a) : a.inventory).filter((i) =>
     section === "Inventário"
       ? i.kind === "Item" && i.subtype !== "Maldição"
       : section === "Armas"
@@ -806,7 +807,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                             <Pencil size={16} />
                           </button>
                           <button
-                            disabled={busy}
+                            disabled={busy || !a.inventory.some(entry=>entry.id===i.id)}
                             aria-label={"Remover " + i.name + " da ficha"}
                             title="Remover da ficha"
                             onClick={() => removeItem(i.id)}
@@ -1125,7 +1126,7 @@ export default function CharacterSheet({ id }: { id: string }) {
               throw Error(
                 "Você atingiu o limite de vestimentas desta ficha.",
               );
-            await save({ inventory });
+            await save({ inventory:alignDailyStage(inventory,i) });
           }}
         />
       )}
@@ -1156,6 +1157,11 @@ export default function CharacterSheet({ id }: { id: string }) {
               throw Error(
                 "Este ritual ou poder não está disponível no NEX 35%.",
               );
+            if (passiveChoices(i).length && !i.passiveChoice && !matchesPower(i,"rational")) {
+              setCatalog(null);
+              openItem(i);
+              return;
+            }
             const type = accessoryType(i);
             const worn = activeAccessories(a).filter(
               (entry) => accessoryType(entry) === "Vestimenta",
