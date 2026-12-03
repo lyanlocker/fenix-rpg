@@ -5,6 +5,7 @@ import "./experience.css";
 import "./threat-gallery.css";
 import "./archive.css";
 import "./combat-arena.css";
+import "./session-workspace.css";
 import GameShell from "@/components/game-shell";
 export const metadata: Metadata = {
   title: "Fênix — Sua próxima história",

@@ -1,5 +1,6 @@
 "use client";
 import { replaceInventoryItem } from "@/lib/agent-patch";
+import ItemArtwork from "./item-artwork";
 import RuleDetails from "./rule-details";
 import { motion } from "motion/react";
 import { useExperience } from "./experience";
@@ -50,8 +51,9 @@ import AgentEditor from "./agent-editor";
 import ItemForm from "./item-form";
 import { passiveChoices, alignDailyStage, categoryDiscount, garmentLimit, matchesPower, protectionStats, protectionType, wearProtection } from "@/lib/sheet-passives";
 import { sheetInventory } from "@/lib/books";
+import { normalize } from "@/lib/catalog";
 import ElementFilter from "./element-filter";
-import { matchesElement } from "@/lib/catalog-elements";
+import { catalogElement, matchesElement } from "@/lib/catalog-elements";
 import { CatalogPicker } from "./library";
 import ConditionManager from "./condition-manager";
 import CursePicker from "./curse-picker";
@@ -118,6 +120,7 @@ export default function CharacterSheet({ id }: { id: string }) {
   const giftRequest = useRef("");
   const [otherFace, setOtherFace] = useState(false),
     [section, setSection] = useState("Resumo"),
+    [sectionSearch, setSectionSearch] = useState<Record<string, string>>({}),
     [sectionElements, setSectionElements] = useState<Record<string,string>>({}),
     [editing, setEditing] = useState(false),
     [item, setItem] = useState<Item | null>(null),
@@ -419,13 +422,14 @@ export default function CharacterSheet({ id }: { id: string }) {
     });
   }
   const selectedElement = sectionElements[section] || "";
+  const itemQuery = sectionSearch[section] || "";
   const items = (section === "Poderes" ? sheetInventory(a) : a.inventory).filter((i) =>
     section === "Inventário"
       ? i.kind === "Item" && i.subtype !== "Maldição"
       : section === "Armas"
         ? i.kind === "Arma" || !!accessoryType(i) || !!protectionType(i)
         : i.kind === kind,
-  ).map(combatItem).filter(i => matchesElement(i, selectedElement));
+  ).map(combatItem).filter(i => matchesElement(i, selectedElement) && normalize(i.name).includes(normalize(itemQuery.trim())));
   return (
     <div
       className={`page sheet ${otherFace && faceAvailable ? "alternate-face" : ""}`}
@@ -516,7 +520,7 @@ export default function CharacterSheet({ id }: { id: string }) {
         </div>
       </div>
       <div
-        className={`sheet-layout ${section === "Resumo" ? "overview-mode" : ""}`}
+        className={`sheet-layout ${section === "Resumo" ? "overview-mode" : "sheet-workspace"}`}
       >
         {section !== "Resumo" && (
           <aside className="sheet-aside">
@@ -660,7 +664,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                 <div className="skill-table">
                   {Object.entries(skillAttributes)
                     .filter(([s]) =>
-                      s.toLocaleLowerCase().includes(q.toLocaleLowerCase()),
+                      normalize(s).includes(normalize(q.trim())),
                     )
                     .map(([s]) => (
                       <button
@@ -724,7 +728,11 @@ export default function CharacterSheet({ id }: { id: string }) {
                     </button>
                   </div>
                 </div>
-                <div className="catalog-filters">
+                <div className="catalog-filters sheet-query">
+                  <label>Buscar por nome
+                    <input type="search" value={itemQuery} placeholder={`Buscar em ${section.toLocaleLowerCase()}…`}
+                      onChange={event => setSectionSearch(previous => ({ ...previous, [section]: event.target.value }))} />
+                  </label>
                   <ElementFilter value={selectedElement} onChange={value => setSectionElements(previous => ({...previous, [section]:value}))}/>
                 </div>
                 {section === "Armas" && (
@@ -782,28 +790,32 @@ export default function CharacterSheet({ id }: { id: string }) {
                 {items.length === 0 ? (
                   <div className="empty">
                     <h3>
-                      {selectedElement ? "Nenhum registro de " + selectedElement + " nesta seção" : section === "Armas"
+                      {itemQuery ? "Nenhum registro com esse nome" : selectedElement ? "Nenhum registro de " + selectedElement + " nesta seção" : section === "Armas"
                         ? "Nenhuma arma cadastrada"
                         : "Nenhum registro nesta seção"}
                     </h3>
                   </div>
                 ) : (
                   items.map((i) => (
-                    <article key={i.id} className="sheet-item">
+                    <article key={i.id} className="sheet-item" data-element={catalogElement(i)}>
                       <div className="section-title">
-                        <div>
-                          <h3>{i.name}</h3>
-                          <p>
-                            {protectionType(i)
-                              ? `${i.equipped ? "Equipada" : "Guardada"} · ${carriedSpaces(a,i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
-                              : accessoryType(i)
-                              ? `${accessoryType(i)} · ${i.equipped === false ? "sem uso" : "em uso"} · ${i.accessorySkill || "perícia a definir"} +${i.accessoryBonus || 2} · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
-                              : i.kind === "Arma"
-                                ? `${weaponDamage(i) || "Dano não definido"} · Crítico ${weaponCritical(i) || "—"} · ${weaponRange(i) || "Alcance não definido"} · ${weaponSpaces(i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
-                                : i.kind === "Ritual"
-                                  ? `${i.circle || 1}º círculo · ${i.element || "Elemento não definido"} · ${i.cost || 0} ${a.determination ? "PD" : "PE"}`
-                                  : i.kind === "Item" ? `${i.quantity} un. · ${carriedSpaces(a,i)} espaços/un. · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}` : `${i.kind} · ${i.quantity} un.`}
-                          </p>
+                        <div className="entry-identity">
+                          <ItemArtwork item={i} thumbnail />
+                          <div>
+                            <small className="entry-kind">{[i.subtype || i.kind, catalogElement(i)].filter(Boolean).join(" · ")}</small>
+                            <h3>{i.name}</h3>
+                            <p>
+                              {protectionType(i)
+                                ? `${i.equipped ? "Equipada" : "Guardada"} · ${carriedSpaces(a,i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
+                                : accessoryType(i)
+                                ? `${accessoryType(i)} · ${i.equipped === false ? "sem uso" : "em uso"} · ${i.accessorySkill || "perícia a definir"} +${i.accessoryBonus || 2} · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
+                                : i.kind === "Arma"
+                                  ? `${weaponDamage(i) || "Dano não definido"} · Crítico ${weaponCritical(i) || "—"} · ${weaponRange(i) || "Alcance não definido"} · ${weaponSpaces(i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
+                                  : i.kind === "Ritual"
+                                    ? `${i.circle || 1}º círculo · ${i.element || "Elemento não definido"} · ${i.cost || 0} ${a.determination ? "PD" : "PE"}`
+                                    : i.kind === "Item" ? `${i.quantity} un. · ${carriedSpaces(a,i)} espaços/un. · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}` : `${i.kind} · ${i.quantity} un.`}
+                            </p>
+                          </div>
                         </div>
                         <div className="item-controls">
                           <button
@@ -1054,7 +1066,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                           </div>
                         </>
                       )}
-                      <RuleDetails item={i} />
+                      <RuleDetails item={i} showArtwork={false} />
                     </article>
                   ))
                 )}

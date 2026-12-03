@@ -29,29 +29,36 @@ export default function InitiativeStrip({
             key={p.id}
             aria-current={encounter.active && encounter.turn === index}
           >
-            <div className="initiative-avatar">
-              {portrait ? (
-                <Image
-                  unoptimized
-                  width={38}
-                  height={38}
-                  src={portrait}
-                  alt=""
-                />
-              ) : (
-                <UserRound size={24} />
-              )}
-              <span>
-                {encounter.active && encounter.turn === index
-                  ? "SUA VEZ"
-                  : `INICIATIVA ${p.initiative}`}
-              </span>
-              {p.hidden && (
-                <EyeOff size={14} aria-label="Oculto para jogadores" />
-              )}
-            </div>
-            <strong>{p.name}</strong>
-            <small>{p.conditions || "Sem condições"}</small>
+            <a
+              href={`#participant-${p.id}`}
+              aria-label={`Ver controles de ${p.name}`}
+            >
+              <div className="initiative-avatar">
+                {portrait ? (
+                  <Image
+                    unoptimized
+                    width={38}
+                    height={38}
+                    src={portrait}
+                    alt=""
+                  />
+                ) : (
+                  <UserRound size={24} />
+                )}
+                <span>
+                  {encounter.active && encounter.turn === index
+                    ? "TURNO ATUAL"
+                    : p.initiativeRolled
+                      ? `INI ${p.initiative}`
+                      : "A ROLAR"}
+                </span>
+                {p.hidden && (
+                  <EyeOff size={14} aria-label="Oculto para jogadores" />
+                )}
+              </div>
+              <strong>{p.name}</strong>
+              <small>{p.conditions || "Sem condições"}</small>
+            </a>
           </li>
         );
       })}

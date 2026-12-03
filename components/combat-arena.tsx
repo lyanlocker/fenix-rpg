@@ -20,7 +20,8 @@ import Image from "next/image";
 import {
   ArrowRight,
   HeartPulse,
-  Shield,
+  ScrollText,
+  Crosshair,
   Swords,
   UserRound,
 } from "lucide-react";
@@ -87,16 +88,21 @@ export function CombatEvents({
   resolve?: (c: CombatCommand, actorId: string) => void;
   disabled?: boolean;
 }) {
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const pending = events.filter((event) => event.pending && !event.resolved);
+  const visible = pendingOnly ? pending : retainCombatEvents(events, 30);
   return (
     <section className="arena-log" aria-label="Histórico do combate">
-      <h3>Acontecimentos</h3>
-      {!events.length && (
-        <p className="muted">As ações e rolagens aparecerão aqui.</p>
+      <h3><ScrollText size={19} aria-hidden="true" /> Acontecimentos</h3>
+      <button type="button" className="log-filter" aria-pressed={pendingOnly}
+        onClick={() => setPendingOnly(!pendingOnly)}>
+        Só pendentes ({pending.length})
+      </button>
+      {!visible.length && (
+        <p className="muted">{pendingOnly ? "Nenhuma resolução pendente." : "As ações e rolagens aparecerão aqui."}</p>
       )}
       <ol>
-        {retainCombatEvents(events, 30)
-          .toReversed()
-          .map((event) => (
+        {visible.toReversed().map((event) => (
             <li key={event.id}>
               <small>
                 RODADA {event.round} · {event.actor}
@@ -205,6 +211,7 @@ export default function CombatArena({
     [attackMode, setAttackMode] = useState<AttackMode>("highest"),
     [afterId, setAfterId] = useState(""),
     [delayOpen, setDelayOpen] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState<"actions" | "log">("actions");
   const [reactionTarget, setReactionTarget] = useState("");
   const mine = combat.participants.find((p) => p.mine),
     e = arenaEncounter(combat),
@@ -212,6 +219,10 @@ export default function CombatArena({
     budget = p ? budgetFor(e, p, agent) : null,
     myTurn = !!mine && combat.active && mine.id === combat.currentParticipantId,
     canAct = myTurn && !!agent && agent.resources.pv > 0 && !busy;
+  const currentPortrait = combat.active && combat.currentParticipantId &&
+    combat.participants.some(person => person.id === combat.currentParticipantId)
+    ? combat.portraits?.[combat.currentParticipantId]
+    : undefined;
   const reactionGifts =
     agent?.inventory.filter(
       (i) =>
@@ -372,16 +383,16 @@ export default function CombatArena({
   return (
     <div className={`combat-arena ${myTurn ? "arena-my-turn" : ""}`}>
       <header className="arena-heading">
-        <div>
-          <p className="eyebrow">SALA DE COMBATE · RODADA {combat.round}</p>
-          <h2>{combat.name}</h2>
+        {currentPortrait && (
+          <Image className="turn-portrait" src={currentPortrait} alt="" unoptimized width={76} height={76} />
+        )}
+        <span className="round-number"><small>Rodada</small>{combat.round}</span>
+        <div className="arena-scene" aria-live="polite">
+          <p>{combat.name}</p>
+          <h2>{combat.active ? `Turno de ${combat.currentName}` : "Combate pausado"}</h2>
         </div>
         <span className="arena-status">
-          {combat.active
-            ? myTurn
-              ? "Sua vez de agir"
-              : "Acompanhando"
-            : "Pausado pelo mestre"}
+          {combat.active ? (myTurn ? (master ? "Controle do mestre" : "Sua vez de agir") : "Acompanhando") : "Pausado pelo mestre"}
         </span>
       </header>
       {!!reactionGifts.length && combat.active && (
@@ -432,18 +443,18 @@ export default function CombatArena({
           </div>
         </section>
       )}
-      <div className="arena-turn" aria-live="polite">
-        <Swords size={22} />
-        <strong>
-          {combat.active ? `Turno de ${combat.currentName}` : "Combate pausado"}
-        </strong>
+      <div className="initiative-caption">
+        <h3>Ordem de iniciativa</h3>
+        {canAct && selected && selected.target !== "self" && selected.target !== "none" && (
+          <span><Crosshair size={16} /> {multi ? "Selecione os alvos" : "Selecione o alvo"}</span>
+        )}
       </div>
       <ol className="arena-tokens" aria-label="Tokens e ordem dos turnos">
         {combat.participants.map((person, index) => (
           <li
             key={person.id}
             aria-current={
-              person.id === combat.currentParticipantId ? "step" : undefined
+              combat.active && person.id === combat.currentParticipantId ? "step" : undefined
             }
           >
             <button
@@ -451,7 +462,7 @@ export default function CombatArena({
               className={targets.includes(person.id) ? "selected" : ""}
               onClick={() => target(person.id)}
               aria-pressed={targets.includes(person.id)}
-              aria-label={`${person.name}${person.mine ? ", você" : ""}${person.id === combat.currentParticipantId ? ", turno atual" : ""}`}
+              aria-label={`${person.name}${person.mine ? ", você" : ""}${combat.active && person.id === combat.currentParticipantId ? ", turno atual" : ""}`}
             >
               <span className="arena-token-image">
                 {combat.portraits?.[person.id] ? (
@@ -474,15 +485,24 @@ export default function CombatArena({
                   ? `INI ${person.initiative}`
                   : "Iniciativa pendente"}
               </small>
-              {person.id === combat.currentParticipantId && (
-                <b className="arena-now">AGINDO</b>
+              {combat.active && person.id === combat.currentParticipantId && (
+                <b className="arena-now">Turno atual</b>
               )}
             </button>
           </li>
         ))}
       </ol>
-      <div className="arena-columns">
+      <div className="arena-panel-switch" role="group" aria-label="Painéis do combate">
+        <button type="button" aria-pressed={mobilePanel === "actions"} onClick={() => setMobilePanel("actions")}>
+          <Swords size={16} aria-hidden="true" /> Ações
+        </button>
+        <button type="button" aria-pressed={mobilePanel === "log"} onClick={() => setMobilePanel("log")}>
+          <ScrollText size={16} aria-hidden="true" /> Histórico
+        </button>
+      </div>
+      <div className="arena-columns" data-panel={mobilePanel}>
         <section className="arena-actions" aria-label="Ações do personagem">
+          <h3 className="action-heading"><Swords size={20} aria-hidden="true" /> Ações{agent ? ` de ${agent.name}` : " do turno"}</h3>
           {agent && mine && (
             <div className="arena-resources">
               <span>
@@ -493,16 +513,12 @@ export default function CombatArena({
                 {agent.resources[agent.determination ? "pd" : "pe"]}{" "}
                 {agent.determination ? "PD" : "PE"}
               </span>
-              <span>
-                <Shield size={17} />
-                {agent.name}
-              </span>
             </div>
           )}
           {!myTurn && (
             <p className="arena-wait">
               {combat.active
-                ? `Aguarde: ${combat.currentName} está agindo. Você pode acompanhar os tokens e as rolagens.`
+                ? "Você pode acompanhar os acontecimentos enquanto aguarda seu turno."
                 : "O mestre pausou o combate. As ações serão liberadas ao retomar."}
             </p>
           )}
@@ -705,7 +721,7 @@ export default function CombatArena({
                   Buscar habilidade ou poder
                   <input
                     value={powerSearch}
-                    onChange={(ev) => setPowerSearch(ev.target.value)}
+                    onChange={(ev) => { setPowerSearch(ev.target.value); choose(""); }}
                     placeholder="Nome da habilidade"
                   />
                 </label>
@@ -731,6 +747,7 @@ export default function CombatArena({
               {visibleOptions.map((o) => (
                 <button
                   key={o.id}
+                  aria-pressed={optionId === o.id}
                   className={optionId === o.id ? "selected" : ""}
                   onClick={() => choose(o.id)}
                 >
