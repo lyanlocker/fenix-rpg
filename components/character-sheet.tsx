@@ -1,5 +1,6 @@
 "use client";
 import { replaceInventoryItem } from "@/lib/agent-patch";
+import ItemArtwork from "./item-artwork";
 import RuleDetails from "./rule-details";
 import { motion } from "motion/react";
 import { useExperience } from "./experience";
@@ -798,20 +799,23 @@ export default function CharacterSheet({ id }: { id: string }) {
                   items.map((i) => (
                     <article key={i.id} className="sheet-item" data-element={catalogElement(i)}>
                       <div className="section-title">
-                        <div>
-                          <small className="entry-kind">{[i.subtype || i.kind, catalogElement(i)].filter(Boolean).join(" · ")}</small>
-                          <h3>{i.name}</h3>
-                          <p>
-                            {protectionType(i)
-                              ? `${i.equipped ? "Equipada" : "Guardada"} · ${carriedSpaces(a,i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
-                              : accessoryType(i)
-                              ? `${accessoryType(i)} · ${i.equipped === false ? "sem uso" : "em uso"} · ${i.accessorySkill || "perícia a definir"} +${i.accessoryBonus || 2} · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
-                              : i.kind === "Arma"
-                                ? `${weaponDamage(i) || "Dano não definido"} · Crítico ${weaponCritical(i) || "—"} · ${weaponRange(i) || "Alcance não definido"} · ${weaponSpaces(i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
-                                : i.kind === "Ritual"
-                                  ? `${i.circle || 1}º círculo · ${i.element || "Elemento não definido"} · ${i.cost || 0} ${a.determination ? "PD" : "PE"}`
-                                  : i.kind === "Item" ? `${i.quantity} un. · ${carriedSpaces(a,i)} espaços/un. · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}` : `${i.kind} · ${i.quantity} un.`}
-                          </p>
+                        <div className="entry-identity">
+                          <ItemArtwork item={i} thumbnail />
+                          <div>
+                            <small className="entry-kind">{[i.subtype || i.kind, catalogElement(i)].filter(Boolean).join(" · ")}</small>
+                            <h3>{i.name}</h3>
+                            <p>
+                              {protectionType(i)
+                                ? `${i.equipped ? "Equipada" : "Guardada"} · ${carriedSpaces(a,i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
+                                : accessoryType(i)
+                                ? `${accessoryType(i)} · ${i.equipped === false ? "sem uso" : "em uso"} · ${i.accessorySkill || "perícia a definir"} +${i.accessoryBonus || 2} · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
+                                : i.kind === "Arma"
+                                  ? `${weaponDamage(i) || "Dano não definido"} · Crítico ${weaponCritical(i) || "—"} · ${weaponRange(i) || "Alcance não definido"} · ${weaponSpaces(i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
+                                  : i.kind === "Ritual"
+                                    ? `${i.circle || 1}º círculo · ${i.element || "Elemento não definido"} · ${i.cost || 0} ${a.determination ? "PD" : "PE"}`
+                                    : i.kind === "Item" ? `${i.quantity} un. · ${carriedSpaces(a,i)} espaços/un. · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}` : `${i.kind} · ${i.quantity} un.`}
+                            </p>
+                          </div>
                         </div>
                         <div className="item-controls">
                           <button
@@ -1062,7 +1066,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                           </div>
                         </>
                       )}
-                      <RuleDetails item={i} />
+                      <RuleDetails item={i} showArtwork={false} />
                     </article>
                   ))
                 )}

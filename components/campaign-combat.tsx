@@ -11,6 +11,8 @@ import {
   ChevronRight,
   ChevronLeft,
 } from "lucide-react";
+import Image from "next/image";
+import { participantPortrait } from "@/lib/participant-portrait";
 import MasterCombatRoom from "./master-combat-room";
 import type { CombatCommand } from "@/lib/combat-actions";
 import PresentationLauncher from "./presentation-launcher";
@@ -78,6 +80,10 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
   const artOverrides = game.threatLibrary.library.art;
   const current = encounter?.participants[encounter.turn];
   const agents = game.state.agents.filter((a) => a.campaign_id === campaignId);
+  const currentArt = encounter?.active && current
+    ? participantPortrait(current, agents, threats, artOverrides)
+    : undefined;
+  const currentPortrait = currentArt?.thumbnail || currentArt?.portrait;
   useEffect(() => {
     if (!game.ready || game.access.isPlayer) return;
     let active = true,
@@ -437,7 +443,10 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
         {encounter ? (
           <>
             <div className="combat-turn" aria-live="polite">
-              <div>
+              <div className="combat-turn-identity">
+                {currentPortrait && (
+                  <Image className="turn-portrait" src={currentPortrait} alt="" unoptimized width={76} height={76} />
+                )}
                 <span className="round-number"><small>Rodada</small>{encounter.round}</span>
                 <h4>
                   {encounter.active

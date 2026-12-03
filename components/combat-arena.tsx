@@ -219,6 +219,10 @@ export default function CombatArena({
     budget = p ? budgetFor(e, p, agent) : null,
     myTurn = !!mine && combat.active && mine.id === combat.currentParticipantId,
     canAct = myTurn && !!agent && agent.resources.pv > 0 && !busy;
+  const currentPortrait = combat.active && combat.currentParticipantId &&
+    combat.participants.some(person => person.id === combat.currentParticipantId)
+    ? combat.portraits?.[combat.currentParticipantId]
+    : undefined;
   const reactionGifts =
     agent?.inventory.filter(
       (i) =>
@@ -379,6 +383,9 @@ export default function CombatArena({
   return (
     <div className={`combat-arena ${myTurn ? "arena-my-turn" : ""}`}>
       <header className="arena-heading">
+        {currentPortrait && (
+          <Image className="turn-portrait" src={currentPortrait} alt="" unoptimized width={76} height={76} />
+        )}
         <span className="round-number"><small>Rodada</small>{combat.round}</span>
         <div className="arena-scene" aria-live="polite">
           <p>{combat.name}</p>

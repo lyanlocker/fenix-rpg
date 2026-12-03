@@ -1,9 +1,15 @@
 import ItemArtwork from "./item-artwork";
 import type { Item } from "@/lib/rules";
-export default function RuleDetails({ item: i }: { item: Item }) {
+export default function RuleDetails({
+  item: i,
+  showArtwork = true,
+}: {
+  item: Item;
+  showArtwork?: boolean;
+}) {
   return (
     <div className="rule-details">
-      <ItemArtwork item={i} />
+      {showArtwork && <ItemArtwork item={i} />}
       <p className="hint">
         {[
           i.className,

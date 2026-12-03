@@ -10,6 +10,7 @@ import { catalogElement, matchesElement } from "@/lib/catalog-elements";
 import type { Item } from "@/lib/rules";
 import { Modal, download } from "./ui";
 import ItemForm from "./item-form";
+import ItemArtwork from "./item-artwork";
 import RuleDetails from "./rule-details";
 export function LibraryContent({
   kind,
@@ -203,13 +204,16 @@ export function LibraryContent({
         {filtered.slice(current * 24, (current + 1) * 24).map((i) => (
           <article className="sheet-item" data-element={catalogElement(i)} key={i.id}>
             <div className="section-title">
-              <div>
-                <small className="entry-kind">{[i.kind, catalogElement(i)].filter(Boolean).join(" · ")}</small>
-                <h3>{i.name}</h3>
-                <p>
-                  {i.subtype || i.kind} · {i.source || "Conteúdo próprio"}
-                  {i.page ? " · PDF p. " + i.page : ""}
-                </p>
+              <div className="entry-identity">
+                <ItemArtwork item={i} thumbnail />
+                <div>
+                  <small className="entry-kind">{[i.kind, catalogElement(i)].filter(Boolean).join(" · ")}</small>
+                  <h3>{i.name}</h3>
+                  <p>
+                    {i.subtype || i.kind} · {i.source || "Conteúdo próprio"}
+                    {i.page ? " · PDF p. " + i.page : ""}
+                  </p>
+                </div>
               </div>
               {onChoose ? (
                 <button
@@ -248,7 +252,7 @@ export function LibraryContent({
                 {i.category || "—"}
               </p>
             )}
-            <RuleDetails item={i} />
+            <RuleDetails item={i} showArtwork={false} />
           </article>
         ))}
       </div>
@@ -351,11 +355,10 @@ export function CatalogPicker({
 export default function Library() {
   return (
     <div className="page">
-      <div className="page-heading">
+      <div className="page-heading archive-heading">
         <div>
-          <p className="eyebrow">REGRAS À MÃO</p>
           <h1>Biblioteca</h1>
-          <p>Consulte, crie e importe conteúdo. Sem conta ou cadastro.</p>
+          <p>Consulte armas, equipamentos, poderes e rituais pelos livros da sua mesa.</p>
         </div>
       </div>
       <LibraryContent />
