@@ -436,94 +436,18 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
         </div>
         {encounter ? (
           <>
-            <div className="combat-toolbar">
-              <button onClick={() => setPicker("agent")}>
-                Adicionar personagem
-              </button>
-              <button onClick={() => setPicker("threat")}>
-                Adicionar ameaça
-              </button>
-              <button onClick={() => setPicker("manual")}>
-                Participante avulso
-              </button>
-              <button
-                disabled={!encounter.participants.length || encounter.active}
-                onClick={() => void run(rollInitiative)}
-              >
-                Rolar iniciativas
-              </button>
-              <button
-                disabled={!encounter.participants.some((p) => p.agentId)}
-                onClick={() => void run(refreshAgents)}
-              >
-                Atualizar fichas
-              </button>
-              <button
-                aria-label="Excluir combate"
-                title="Excluir combate"
-                onClick={() =>
-                  void run(async () => {
-                    const key = combatMasterKey(campaignId);
-                    if (
-                      key &&
-                      encounter.sharedRevision !== undefined &&
-                      remoteEncounterId.current === encounter.id
-                    ) {
-                      const payload = await clearSharedCombat(encounter, key);
-                      remoteRevision.current = payload.revision;
-                      remoteEncounterId.current = null;
-                    }
-                    await game.remove("encounters", encounter.id);
-                    setSelected(null);
-                  })
-                }
-              >
-                <Trash2 size={16} />
-              </button>
-            </div>
-            <MasterCombatRoom
-              key={encounter.id}
-              encounter={encounter}
-              agents={agents}
-              busy={busy}
-              onCommand={combatAction}
-              save={async (e) => {
-                if (lock.current) return;
-                lock.current = true;
-                actionVersion.current++;
-                setBusy(true);
-                try {
-                  await save(e);
-                } finally {
-                  lock.current = false;
-                  setBusy(false);
-                }
-              }}
-            />
-            <PresentationLauncher
-              key={encounter.id}
-              encounter={encounter}
-              campaign={
-                game.state.campaigns.find((c) => c.id === campaignId)?.name ||
-                "Fênix"
-              }
-            />
-            <InitiativeStrip
-              encounter={encounter}
-              agents={agents}
-              threats={threats}
-              artOverrides={artOverrides}
-            />
             <div className="combat-turn" aria-live="polite">
               <div>
-                <small>RODADA {encounter.round}</small>
+                <span className="round-number"><small>Rodada</small>{encounter.round}</span>
                 <h4>
                   {encounter.active
                     ? `Turno de ${current?.name || "—"}`
-                    : "Combate pausado"}
+                    : encounter.started ? "Combate pausado" : "Preparar encontro"}
                 </h4>
                 <p className="muted small">
-                  {encounter.participants.length} participantes
+                  {encounter.active && encounter.participants.length > 1
+                    ? `A seguir · ${encounter.participants[(encounter.turn + 1) % encounter.participants.length].name}`
+                    : `${encounter.participants.length} participantes`}
                 </p>
               </div>
               <div className="combat-turn-buttons">
@@ -577,6 +501,7 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                   <ChevronLeft size={18} />
                 </button>
                 <button
+                  className="primary"
                   disabled={!encounter.active}
                   onClick={() => void run(() => save(advanceTurn(encounter)))}
                 >
@@ -615,12 +540,94 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                 )}
               </div>
             </div>
+            <InitiativeStrip
+              encounter={encounter}
+              agents={agents}
+              threats={threats}
+              artOverrides={artOverrides}
+            />
+            <details className="encounter-setup" key={encounter.id + encounter.started} open={!encounter.started}>
+              <summary>Preparar participantes e iniciativa</summary>
+              <div className="combat-toolbar">
+                <button onClick={() => setPicker("agent")}>
+                  Adicionar personagem
+                </button>
+                <button onClick={() => setPicker("threat")}>
+                  Adicionar ameaça
+                </button>
+                <button onClick={() => setPicker("manual")}>
+                  Participante avulso
+                </button>
+                <button
+                  disabled={!encounter.participants.length || encounter.active}
+                  onClick={() => void run(rollInitiative)}
+                >
+                  Rolar iniciativas
+                </button>
+                <button
+                  disabled={!encounter.participants.some((p) => p.agentId)}
+                  onClick={() => void run(refreshAgents)}
+                >
+                  Atualizar fichas
+                </button>
+                <button
+                  aria-label="Excluir combate"
+                  title="Excluir combate"
+                  onClick={() =>
+                    void run(async () => {
+                      const key = combatMasterKey(campaignId);
+                      if (
+                        key &&
+                        encounter.sharedRevision !== undefined &&
+                        remoteEncounterId.current === encounter.id
+                      ) {
+                        const payload = await clearSharedCombat(encounter, key);
+                        remoteRevision.current = payload.revision;
+                        remoteEncounterId.current = null;
+                      }
+                      await game.remove("encounters", encounter.id);
+                      setSelected(null);
+                    })
+                  }
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            </details>
+            <MasterCombatRoom
+              key={encounter.id}
+              encounter={encounter}
+              agents={agents}
+              busy={busy}
+              onCommand={combatAction}
+              save={async (e) => {
+                if (lock.current) return;
+                lock.current = true;
+                actionVersion.current++;
+                setBusy(true);
+                try {
+                  await save(e);
+                } finally {
+                  lock.current = false;
+                  setBusy(false);
+                }
+              }}
+            />
+            <PresentationLauncher
+              key={encounter.id}
+              encounter={encounter}
+              campaign={
+                game.state.campaigns.find((c) => c.id === campaignId)?.name ||
+                "Fênix"
+              }
+            />
             {!encounter.participants.length && (
               <p className="hint">
                 Adicione os personagens da campanha e as ameaças para preparar o
                 encontro.
               </p>
             )}
+            <h4 className="combat-section-heading">Dano e cura</h4>
             <div className="combat-hp-controls">
               <label>
                 Valor de dano ou cura
@@ -683,6 +690,7 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                 ? " Os jogadores veem o combate na própria ficha. Revele as ameaças pelo ícone de olho para mostrá-las na ordem dos turnos."
                 : " Ao iniciar, as fichas desta campanha serão compartilhadas para permitir o combate sincronizado."}
             </p>
+            <h4 className="combat-section-heading">Participantes</h4>
             <ol className="combat-participants">
               {encounter.participants.map((p, index) => {
                 const t = threats.find((t) => t.id === p.threatId);
@@ -694,6 +702,7 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                   .filter(Boolean);
                 return (
                   <li
+                    id={`participant-${p.id}`}
                     key={p.id}
                     className={
                       encounter.active && current?.id === p.id

@@ -1,0 +1,399 @@
+/* The encounter and reference screens share the dossier's ink and copper palette. */
+.combat .combat-turn,
+.combat-arena .arena-heading {
+  display: flex;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  background:
+    radial-gradient(ellipse at top right, #49342885, transparent 58%), #131d29;
+  border: 1px solid #59493f;
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 12px;
+}
+.round-number {
+  display: inline-grid;
+  place-content: center;
+  gap: 0.25rem;
+  min-width: 4.8rem;
+  padding-inline-end: 1rem;
+  border-inline-end: 1px solid #655448;
+  color: var(--accent);
+  font:
+    2.8rem/1 Georgia,
+    serif;
+  font-variant-numeric: tabular-nums;
+}
+.round-number small,
+.entry-kind,
+.combat-section-heading {
+  font:
+    600 0.78rem/1.4 system-ui,
+    sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.arena-scene {
+  flex: 1;
+  min-width: 0;
+}
+.arena-scene p {
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+}
+.arena-heading h2,
+.combat-turn h4 {
+  font:
+    500 clamp(1.5rem, 3vw, 2.4rem) / 1.15 Georgia,
+    serif;
+  overflow-wrap: anywhere;
+}
+.arena-status {
+  white-space: normal;
+  text-align: center;
+}
+.combat .combat-turn > div:first-child {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.2rem 1rem;
+  align-items: center;
+}
+.combat-turn .round-number {
+  grid-row: span 2;
+}
+.combat-turn-buttons {
+  gap: 0.45rem;
+}
+.encounter-setup,
+.library-management {
+  padding: 0.8rem 1rem;
+  margin: 0.8rem 0;
+  background: #141e28;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.encounter-setup summary,
+.library-management summary {
+  font-size: 0.92rem;
+  color: var(--text);
+}
+.encounter-setup .combat-toolbar,
+.library-management .actions {
+  margin: 1rem 0 0;
+}
+.initiative-strip {
+  scrollbar-width: thin;
+}
+.initiative-strip li {
+  padding: 0;
+}
+.initiative-strip a {
+  display: block;
+  height: 100%;
+  padding: 0.8rem;
+  color: inherit;
+  text-decoration: none;
+}
+.initiative-strip a:hover {
+  background: #ffffff08;
+}
+.initiative-strip strong,
+.combat-participants > li {
+  overflow-wrap: anywhere;
+}
+.initiative-strip small,
+.initiative-avatar {
+  font-size: 0.78rem;
+}
+.combat-participants > li {
+  scroll-margin-top: 6rem;
+}
+.combat-participants > li:target {
+  outline: 2px solid var(--accent);
+}
+.combat-section-heading {
+  margin: 1.6rem 0 0.6rem;
+  color: var(--muted);
+}
+.combat-hp-controls {
+  background: #131c27;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem;
+}
+.initiative-caption,
+.library-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.initiative-caption h3 {
+  margin: 0.7rem 0 0;
+  font-size: 1rem;
+}
+.initiative-caption span,
+.action-heading,
+.arena-log h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.initiative-caption span {
+  color: #acd2ee;
+  font-size: 0.875rem;
+}
+.arena-tokens {
+  gap: 0.55rem;
+  padding: 0.75rem 0.2rem 1rem;
+}
+.arena-tokens li {
+  flex-basis: 12rem;
+}
+.arena-tokens button {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  align-content: center;
+  gap: 0.15rem 0.7rem;
+  padding: 0.7rem;
+  min-height: 5.3rem;
+  height: 100%;
+  text-align: start;
+  background: #15202d;
+}
+.arena-tokens .arena-token-image {
+  width: 3rem;
+  height: 3rem;
+  grid-row: span 3;
+}
+.arena-token-image i {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.arena-tokens strong {
+  font-size: 0.93rem;
+}
+.arena-tokens small,
+.arena-now {
+  font-size: 0.75rem;
+  letter-spacing: 0;
+}
+.arena-now {
+  color: #f0c699;
+}
+.arena-columns {
+  align-items: start;
+  gap: 1rem;
+}
+.arena-actions,
+.arena-log {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: clamp(0.85rem, 2.2vw, 1.4rem);
+  background: #141d28;
+}
+.action-heading,
+.arena-log h3 {
+  margin: 0 0 1rem;
+  font:
+    500 1.4rem/1.25 Georgia,
+    serif;
+}
+.action-heading svg,
+.arena-log h3 svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.arena-resources span,
+.arena-budget span {
+  background: #1a2735;
+  font-size: 0.875rem;
+}
+.arena-budget {
+  padding-block: 0.7rem;
+  border-block: 1px solid var(--border);
+}
+.arena-tabs {
+  gap: 0.25rem;
+}
+.arena-tabs button {
+  padding: 0.65rem 0.75rem;
+  font-size: 0.875rem;
+}
+.arena-option-grid button {
+  min-height: 3.65rem;
+  background: #1b2938;
+}
+.arena-option-grid small,
+.arena-log li > small {
+  font-size: 0.78rem;
+}
+.arena-log {
+  background: #101821;
+}
+.arena-log ol {
+  margin-top: 0.8rem;
+}
+.arena-log li {
+  margin-inline-start: 0.3rem;
+  padding-inline-start: 0.8rem;
+  border-inline-start: 2px solid #35475b;
+}
+.arena-log p {
+  font-size: 0.9rem;
+}
+.log-filter[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.sheet-workspace .sheet-main,
+.sheet-workspace .sheet-query > *,
+.library-workspace {
+  min-width: 0;
+}
+.sheet-workspace .sheet-tabs {
+  gap: 0.35rem;
+}
+.sheet-workspace .sheet-tabs button {
+  min-height: 2.6rem;
+}
+.sheet-workspace .sheet-query {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.library-search,
+.sheet-workspace .sheet-query {
+  background: #101923;
+  border: 1px solid #324253;
+  border-radius: 10px;
+  padding: 1rem;
+}
+.library-search .list-tools {
+  margin: 0 0 0.8rem;
+}
+.library-search .catalog-filters {
+  margin: 0;
+}
+.library-results-heading {
+  margin-top: 1.5rem;
+}
+.library-results-heading h2 {
+  margin: 0;
+  font:
+    500 1.6rem Georgia,
+    serif;
+}
+.library-workspace .catalog-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: 0.85rem;
+  align-items: start;
+}
+.entry-kind {
+  display: block;
+  color: var(--record-accent, var(--accent));
+  overflow-wrap: anywhere;
+}
+.sheet-item[data-element="Sangue"] {
+  --record-accent: #f19596;
+}
+.sheet-item[data-element="Energia"] {
+  --record-accent: #c1a0f5;
+}
+.sheet-item[data-element="Conhecimento"] {
+  --record-accent: #f0cb80;
+}
+.sheet-item[data-element="Morte"] {
+  --record-accent: #b8c5bf;
+}
+.sheet-item[data-element="Medo"] {
+  --record-accent: #e1e8ef;
+}
+.sheet-workspace .sheet-item,
+.library-workspace .sheet-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-inline-start: 3px solid var(--record-accent, #506278);
+  background: linear-gradient(120deg, #192532, #141c26 65%);
+}
+.library-workspace .sheet-item {
+  margin: 0;
+}
+.sheet-item .entry-kind + h3 {
+  margin: 0.3rem 0;
+  font:
+    500 1.35rem/1.2 Georgia,
+    serif;
+}
+.library-workspace .sheet-item .section-title,
+.sheet-workspace .sheet-item .section-title {
+  flex-wrap: wrap;
+}
+.sheet-workspace .skill-table button {
+  font-size: 0.9rem;
+  gap: 0.5rem;
+}
+.sheet-workspace .skill-table small {
+  font-size: 0.78rem;
+}
+.arena-panel-switch {
+  display: none;
+}
+@media (max-width: 800px) {
+  .arena-panel-switch {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .arena-panel-switch button {
+    flex: 1;
+  }
+  .arena-panel-switch button[aria-pressed="true"] {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .arena-columns[data-panel="log"] > .arena-actions,
+  .arena-columns[data-panel="actions"] > .arena-log {
+    display: none;
+  }
+  .combat-arena .arena-heading {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .arena-heading .arena-status {
+    margin-inline-start: auto;
+  }
+  .arena-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sheet-workspace .sheet-main {
+    grid-row: 1;
+  }
+  .sheet-layout.sheet-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 580px) {
+  .sheet-workspace .sheet-query,
+  .arena-option-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arena-tokens li {
+    flex-basis: 10.5rem;
+  }
+  .arena-resources,
+  .arena-budget {
+    gap: 0.35rem;
+  }
+  .arena-heading .arena-status {
+    margin-inline-start: 0;
+  }
+  .library-search .list-tools {
+    flex-wrap: wrap;
+  }
+  .library-search input,
+  .library-search select {
+    min-width: 0;
+    max-width: 100%;
+  }
+}

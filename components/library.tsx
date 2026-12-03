@@ -6,7 +6,7 @@ import { parseCatalog, normalize } from "@/lib/catalog";
 import { bookCatalog, bookNames } from "@/lib/books";
 import { protectionType } from "@/lib/sheet-passives";
 import ElementFilter from "./element-filter";
-import { matchesElement } from "@/lib/catalog-elements";
+import { catalogElement, matchesElement } from "@/lib/catalog-elements";
 import type { Item } from "@/lib/rules";
 import { Modal, download } from "./ui";
 import ItemForm from "./item-form";
@@ -79,118 +79,132 @@ export function LibraryContent({
     }
   }
   return (
-    <>
-      <div className="list-tools">
-        <input
-          aria-label="Buscar na biblioteca"
-          placeholder="Buscar por nome, classe ou trilha…"
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setPage(0);
-          }}
-        />
-        {!kind && (
-          <select
-            aria-label="Tipo de conteúdo"
-            value={filter}
+    <section className="library-workspace" aria-label="Consulta ao catálogo">
+      <div className="library-search">
+        <div className="list-tools">
+          <input
+            aria-label="Buscar na biblioteca"
+            placeholder="Buscar por nome, classe ou trilha…"
+            value={q}
             onChange={(e) => {
-              setFilter(e.target.value);
-              setSubtype("");
+              setQ(e.target.value);
               setPage(0);
             }}
-          >
-            {["Todos", "Arma", "Item", "Poder", "Ritual"].map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
+          />
+          {!kind && (
+            <select
+              aria-label="Tipo de conteúdo"
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value);
+                setSubtype("");
+                setPage(0);
+              }}
+            >
+              {["Todos", "Arma", "Item", "Poder", "Ritual"].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div className="catalog-filters">
+          <label>
+            Fonte
+            <select
+              value={source}
+              onChange={(e) => {
+                setSource(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">Todos os livros</option>
+              {Object.entries(bookNames).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Categoria
+            <select
+              value={subtype}
+              onChange={(e) => {
+                setSubtype(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">Todas as categorias</option>
+              {subtypes.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+          <ElementFilter value={element} onChange={value => {setElement(value); setPage(0);}} />
+        </div>
+      </div>
+      <div className="library-results-heading">
+        <h2 aria-live="polite">{filtered.length.toLocaleString("pt-BR")} {filtered.length === 1 ? "resultado" : "resultados"}</h2>
+        {(q || source || subtype || element || (!kind && filter !== "Todos")) && (
+          <button onClick={() => {
+            setQ(""); setSource(""); setSubtype(""); setElement(""); setFilter(kind || "Todos"); setPage(0);
+          }}>Limpar filtros</button>
         )}
       </div>
-      <div className="catalog-filters">
-        <label>
-          Fonte
-          <select
-            value={source}
-            onChange={(e) => {
-              setSource(e.target.value);
-              setPage(0);
-            }}
+      <details className="library-management">
+        <summary>Criar, importar ou exportar conteúdo</summary>
+        <div className="actions">
+          <button
+            onClick={() =>
+              setEditing({
+                id: crypto.randomUUID(),
+                name: "",
+                kind:
+                  kind ||
+                  (filter === "Todos" ? "Item" : (filter as Item["kind"])),
+                quantity: 1,
+                spaces: 0,
+                damage: "",
+                notes: "",
+                source: "Conteúdo próprio",
+              })
+            }
           >
-            <option value="">Todos os livros</option>
-            {Object.entries(bookNames).map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Categoria
-          <select
-            value={subtype}
-            onChange={(e) => {
-              setSubtype(e.target.value);
-              setPage(0);
-            }}
+            <Plus size={16} />
+            {onChoose ? "Criar e adicionar à ficha" : "Criar conteúdo"}
+          </button>
+          <button onClick={() => input.current?.click()}>
+            <Upload size={16} />
+            Importar biblioteca
+          </button>
+          <button
+            onClick={() =>
+              download("Fenix-biblioteca.json", { version: 1, items: entries })
+            }
           >
-            <option value="">Todas as categorias</option>
-            {subtypes.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
-        <ElementFilter value={element} onChange={value => {setElement(value); setPage(0);}} />
-      </div>
-      <div className="actions">
-        <button
-          onClick={() =>
-            setEditing({
-              id: crypto.randomUUID(),
-              name: "",
-              kind:
-                kind ||
-                (filter === "Todos" ? "Item" : (filter as Item["kind"])),
-              quantity: 1,
-              spaces: 0,
-              damage: "",
-              notes: "",
-              source: "Conteúdo próprio",
-            })
-          }
-        >
-          <Plus size={16} />
-          {onChoose ? "Criar e adicionar à ficha" : "Criar conteúdo"}
-        </button>
-        <button onClick={() => input.current?.click()}>
-          <Upload size={16} />
-          Importar biblioteca
-        </button>
-        <button
-          onClick={() =>
-            download("Fenix-biblioteca.json", { version: 1, items: entries })
-          }
-        >
-          <Download size={16} />
-          Exportar biblioteca
-        </button>
-        <input
-          ref={input}
-          type="file"
-          accept=".json"
-          hidden
-          onChange={(e) => void upload(e.target.files?.[0])}
-        />
-      </div>
-      <p className="hint">
-        {filtered.length.toLocaleString("pt-BR")} resultados. Versões de livros
+            <Download size={16} />
+            Exportar biblioteca
+          </button>
+          <input
+            ref={input}
+            type="file"
+            accept=".json"
+            hidden
+            onChange={(e) => void upload(e.target.files?.[0])}
+          />
+        </div>
+      </details>
+      <p className="help">
+        Versões de livros
         diferentes permanecem identificadas pela fonte. Maldições são aplicadas
         pela própria arma, e não adicionadas como itens separados.
       </p>
       <div className="catalog-results">
         {filtered.slice(current * 24, (current + 1) * 24).map((i) => (
-          <article className="sheet-item" key={i.id}>
+          <article className="sheet-item" data-element={catalogElement(i)} key={i.id}>
             <div className="section-title">
               <div>
+                <small className="entry-kind">{[i.kind, catalogElement(i)].filter(Boolean).join(" · ")}</small>
                 <h3>{i.name}</h3>
                 <p>
                   {i.subtype || i.kind} · {i.source || "Conteúdo próprio"}
@@ -277,7 +291,7 @@ export function LibraryContent({
           }}
         />
       )}
-    </>
+    </section>
   );
 }
 export function CatalogPicker({
