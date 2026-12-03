@@ -1,4 +1,4 @@
-import { capacity, healthBonuses, powerAttributes, effortRules, garmentLimit, learned, loadDiscount, protectionStats, protectionType } from "./sheet-passives";
+import { capacity, dailyPower, healthBonuses, powerAttributes, effortRules, garmentLimit, learned, loadDiscount, protectionStats, protectionType } from "./sheet-passives";
 import {resourceBase,type ResourceBases} from "./resource-base";
 import { weaponSpaces } from "./weapon-modifications";
 
@@ -237,8 +237,13 @@ export function inventorySpaces(agent: Agent) {
 export function carryingCapacity(agent: Agent) {
   return capacity(agent,effectiveAttributes(agent));
 }
+export function monstrousDefense(agent: Agent, stats = effectiveAttributes(agent)) {
+  const stage = dailyPower(agent);
+  return stage?.key === "macabre" && stage.stat === "INT" && learned(agent, "curse") ? stats.INT : 0;
+}
 export function agentDefense(agent: Agent) {
-  return 10 + effectiveAttributes(agent).AGI + agent.defenseBonus + accessoryDefenseBonus(agent) + protectionStats(agent).defense;
+  const stats = effectiveAttributes(agent);
+  return 10 + stats.AGI + agent.defenseBonus + accessoryDefenseBonus(agent) + protectionStats(agent).defense + monstrousDefense(agent, stats);
 }
 export function accessoryDefenseBonus(agent: Agent) {
   return (

@@ -1,4 +1,5 @@
 "use client";
+import { monstrousElement } from "@/lib/catalog-elements";
 import { useGame } from "./game-shell";
 import ItemImagePicker from "./item-image-picker";
 import { githubApi } from "@/lib/github-api";
@@ -25,7 +26,10 @@ export default function ItemForm({
   const game = useGame();
   const [imageBusy, setImageBusy] = useState(false),
     [sendImage, setSendImage] = useState(true);
-  const [i, setI] = useState(item),
+  const [i, setI] = useState(() => {
+    const choice = monstrousElement(item);
+    return !item.passiveChoice && choice ? {...item, passiveChoice: choice} : item;
+  }),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const accessory = accessoryType(i);
@@ -139,7 +143,7 @@ export default function ItemForm({
           {text("name", "Nome")}
           {text("source", "Fonte / autoria")}
           {text("category", "Categoria")}
-          {i.kind === "Poder" && !choices.length && text("element","Elemento paranormal (quando aplicável)")}
+          {(i.kind === "Arma" || i.kind === "Item" || (i.kind === "Poder" && !choices.length)) && text("element","Elemento paranormal (quando aplicável)")}
           {customResourcePower(i) && <details className="span-all"><summary>Atributo-base de recursos deste poder</summary>
             <p className="hint">Configure os recursos que a descrição altera. A escolha para PE vale também para PD, salvo se o poder definir uma regra específica de Determinação.</p>
             {(["pv","pe","pd"] as const).map(key=><label key={key}>Atributo de {key.toUpperCase()}

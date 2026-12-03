@@ -9,6 +9,7 @@ import {
   maximums,
   skillBonus,
   agentDefense,
+  monstrousDefense,
   type Agent,
 } from "./rules";
 export function sortParticipants(participants: Participant[]) {
@@ -190,6 +191,7 @@ export function participantFromAgent(
     face: alternate ? "alternate" : "main",
     defense: agentDefense(face),
     protectionDefenseAtJoin: protectionStats(face).defense,
+    monstrousDefenseAtJoin: monstrousDefense(face),
     initiativeAttribute: effectiveAttributes(face).AGI,
     initiativeBonus:
       skillBonus(face, "Iniciativa").total +

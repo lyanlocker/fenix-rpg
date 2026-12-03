@@ -1,4 +1,6 @@
 "use client";
+import ElementFilter from "./element-filter";
+import { matchesElement } from "@/lib/catalog-elements";
 import { useMemo, useState } from "react";
 import { bookCatalog, bookNames } from "@/lib/books";
 import { normalize } from "@/lib/catalog";
@@ -21,6 +23,7 @@ export default function CursePicker({
     accessory = !!accessoryType(target),
     [search, setSearch] = useState(""),
     [source, setSource] = useState(""),
+    [element, setElement] = useState(""),
     [page, setPage] = useState(0);
   const entries = useMemo(
     () =>
@@ -36,7 +39,7 @@ export default function CursePicker({
   );
   const filtered = entries.filter(
     (entry) =>
-      (!source || entry.bookId === source) &&
+      matchesElement(entry, element) && (!source || entry.bookId === source) &&
       normalize(`${entry.name} ${entry.source} ${entry.notes}`).includes(
         normalize(search),
       ),
@@ -76,7 +79,9 @@ export default function CursePicker({
             </option>
           ))}
         </select>
+        <ElementFilter value={element} onChange={value => {setElement(value);setPage(0);}} />
       </div>
+      {!filtered.length && <p>Nenhuma maldição para estes filtros.</p>}
       <div className="catalog-results">
         {filtered.slice(current * 12, (current + 1) * 12).map((entry) => {
           const key = entry.catalogId || entry.id,

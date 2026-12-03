@@ -308,6 +308,7 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
         maxPv: actual.maxPv,
         defense: actual.defense,
         protectionDefenseAtJoin: actual.protectionDefenseAtJoin,
+        monstrousDefenseAtJoin: actual.monstrousDefenseAtJoin,
         initiativeAttribute: actual.initiativeAttribute,
         initiativeBonus: actual.initiativeBonus,
       });

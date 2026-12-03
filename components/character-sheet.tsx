@@ -50,6 +50,8 @@ import AgentEditor from "./agent-editor";
 import ItemForm from "./item-form";
 import { passiveChoices, alignDailyStage, categoryDiscount, garmentLimit, matchesPower, protectionStats, protectionType, wearProtection } from "@/lib/sheet-passives";
 import { sheetInventory } from "@/lib/books";
+import ElementFilter from "./element-filter";
+import { matchesElement } from "@/lib/catalog-elements";
 import { CatalogPicker } from "./library";
 import ConditionManager from "./condition-manager";
 import CursePicker from "./curse-picker";
@@ -116,6 +118,7 @@ export default function CharacterSheet({ id }: { id: string }) {
   const giftRequest = useRef("");
   const [otherFace, setOtherFace] = useState(false),
     [section, setSection] = useState("Resumo"),
+    [sectionElements, setSectionElements] = useState<Record<string,string>>({}),
     [editing, setEditing] = useState(false),
     [item, setItem] = useState<Item | null>(null),
     [itemOriginal, setItemOriginal] = useState<Item | undefined>(undefined),
@@ -415,13 +418,14 @@ export default function CharacterSheet({ id }: { id: string }) {
       accessoryBonus: 2,
     });
   }
+  const selectedElement = sectionElements[section] || "";
   const items = (section === "Poderes" ? sheetInventory(a) : a.inventory).filter((i) =>
     section === "Inventário"
       ? i.kind === "Item" && i.subtype !== "Maldição"
       : section === "Armas"
         ? i.kind === "Arma" || !!accessoryType(i) || !!protectionType(i)
         : i.kind === kind,
-  );
+  ).map(combatItem).filter(i => matchesElement(i, selectedElement));
   return (
     <div
       className={`page sheet ${otherFace && faceAvailable ? "alternate-face" : ""}`}
@@ -720,6 +724,9 @@ export default function CharacterSheet({ id }: { id: string }) {
                     </button>
                   </div>
                 </div>
+                <div className="catalog-filters">
+                  <ElementFilter value={selectedElement} onChange={value => setSectionElements(previous => ({...previous, [section]:value}))}/>
+                </div>
                 {section === "Armas" && (
                   <details className="sheet-tools">
                     <summary>Testes de combate</summary>
@@ -775,13 +782,13 @@ export default function CharacterSheet({ id }: { id: string }) {
                 {items.length === 0 ? (
                   <div className="empty">
                     <h3>
-                      {section === "Armas"
+                      {selectedElement ? "Nenhum registro de " + selectedElement + " nesta seção" : section === "Armas"
                         ? "Nenhuma arma cadastrada"
                         : "Nenhum registro nesta seção"}
                     </h3>
                   </div>
                 ) : (
-                  items.map(combatItem).map((i) => (
+                  items.map((i) => (
                     <article key={i.id} className="sheet-item">
                       <div className="section-title">
                         <div>

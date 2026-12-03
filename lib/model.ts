@@ -36,6 +36,7 @@ export type Participant = {
   face?: "main" | "alternate";
   defense?: number;
   protectionDefenseAtJoin?: number;
+  monstrousDefenseAtJoin?: number;
   initiativeTest?: string;
   initiativeAttribute?: number;
   initiativeBonus?: number;
