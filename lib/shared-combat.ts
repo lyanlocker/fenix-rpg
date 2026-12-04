@@ -184,19 +184,48 @@ export async function submitCombatAction(input: {
   actorId?: string;
   command: CombatCommand;
 }) {
-  const response = await fetch("/api/combat/action", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-    signal: AbortSignal.timeout(55000),
-  });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok)
-    throw Error(payload?.error || "Não foi possível executar a ação.");
-  return payload as MasterCombat & {
-    combat?: PlayerCombat;
-    agentPatch?: Omit<CombatAgentPatch, "id">;
-  };
+  // Several players can answer the same presence simultaneously. Rebase only a
+  // still-unanswered personal test, never a turn action or an ambiguous failure.
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch("/api/combat/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      signal: AbortSignal.timeout(55000),
+    });
+    const payload = await response.json().catch(() => null);
+    if (
+      response.status === 409 &&
+      input.agentId &&
+      input.command.kind === "presenceSave" &&
+      attempt < 6
+    ) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, 100 + Math.random() * 300),
+      );
+      const combat = await loadPlayerCombat(input.agentId, input.token);
+      const effect = combat?.effects.find(
+        (e) => e.id === input.command.eventId,
+      );
+      if (combat?.id === input.encounterId && effect?.fear) {
+        if (effect.fear.result !== undefined)
+          return {
+            combat,
+            revision: combat.revision,
+            encounter: null,
+            agentPatch: undefined,
+          };
+        input = { ...input, revision: combat.revision };
+        continue;
+      }
+    }
+    if (!response.ok)
+      throw Error(payload?.error || "Não foi possível executar a ação.");
+    return payload as MasterCombat & {
+      combat?: PlayerCombat;
+      agentPatch?: Omit<CombatAgentPatch, "id">;
+    };
+  }
 }
 
 /** A room closure/replacement must also stop the old local encounter. */

@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { newAgent, maximums, type Agent, type Item } from "../lib/rules";
-import { participantFromAgent, advanceTurn } from "../lib/combat";
+import { fearAttributes, fearLoss } from "../lib/fear";
+import { adjustedAttackPool, rollAttackDice } from "../lib/combat-dice";
+import { participantFromAgent, advanceTurn, removeParticipant } from "../lib/combat";
 import {
   budgetFor,
   combatOptions,
@@ -1249,4 +1251,58 @@ test("resistência de poder de criatura fica vinculada ao alvo escolhido", () =>
   assert.match(result.text, /Vontade 28 contra DT 28: sucesso/);
   assert.equal(result.resistanceOf, power.id);
   assert.throws(() => apply(c, save, () => 1, pa.id), /já resolvido/);
+});
+
+test("Presença do Taotie: DT 30, todos os participantes, resposta pessoal fora do turno e falha por exatamente 10", () => {
+  const { c, a, b, pa, pb } = setup();
+  a.attributes = { FOR: 4, AGI: 3, VIG: 2, INT: 1, PRE: 3 };
+  a.skills.Vontade = 0;
+  b.skills.Vontade = 5;
+  const enemy = { ...pb, id: crypto.randomUUID(), agentId: undefined, name: "Taotie", hidden: true };
+  c.encounter.participants.push(enemy);
+  c.role = "master";
+  const presence = { kind: "presence" as const, resistance: { save: "Vontade" as const, dc: 30 } };
+  const r = apply(c, presence, undefined, enemy.id);
+  const effects = r.encounter.combat!.effects;
+  assert.equal(effects.length, 2);
+  assert.ok(effects.every(e => e.sourceId === e.targetId && !e.name.includes("Taotie")));
+  assert.throws(() => apply(c, presence, undefined, enemy.id));
+  const personal = effects.find(e => e.targetId === pa.id)!;
+  const respond = {kind: "presenceSave" as const, eventId: personal.id, attackDice: "999d20+999"};
+  c.role = "player";
+  c.encounter.turn = 2;
+  c.encounter.active = false;
+  assert.throws(() => apply(c, {...respond, eventId: effects.find(e => e.targetId === pb.id)!.id}));
+  const save = apply(c, respond, sides => sides === 4 ? 3 : 20);
+  assert.equal(save.event.rolls[0].total, 20);
+  assert.equal(save.event.rolls[1].total, 3);
+  assert.equal(save.patches.length, 0);
+  assert.deepEqual(fearAttributes(a, fearLoss(c.encounter.combat!.effects, pa.id)), {FOR:1, AGI:0, VIG:0, INT:0, PRE:0});
+  assert.throws(() => apply(c, respond));
+  c.actorId = pb.id;
+  const second = apply(c, {kind:"presenceSave",eventId: effects.find(e => e.targetId === pb.id)!.id}, () => 16);
+  assert.equal(second.event.rolls[0].total, 21);
+  assert.equal(second.event.rolls.length, 1);
+  assert.equal(fearLoss(c.encounter.combat!.effects,pb.id),0);
+  c.encounter.active = true;
+  c.encounter.turn = 0;
+  c.actorId = pa.id;
+  const strike = apply(c,{kind:"use",optionId:"unarmed", targetIds:[pb.id]}, () => 7);
+  assert.equal(strike.event.rolls[0].dice.length,1);
+  assert.throws(() => apply(c,{kind:"stopEffect",eventId:personal.id}));
+  const next = advanceTurn(c.encounter);
+  assert.equal(fearLoss(next.combat?.effects, pa.id),3);
+  assert.equal(fearLoss(removeParticipant(next,pa.id).combat?.effects,pa.id),0);
+  assert.equal(a.attributes.FOR,4);
+});
+
+test("Medo conserva bônus e usa o menor de exatamente dois d20 no piso zero", () => {
+  for (const [raw,count] of [[1,2],[2,2],[3,2],[4,1]]) {
+    const pool = adjustedAttackPool(raw+"d20+5","highest",0,3);
+    assert.equal(pool.expression, count+"d20+5");
+    assert.equal(pool.mode, raw <= 3 ? "lowest" : "highest");
+    const d = [6,18];
+    assert.equal(rollAttackDice(pool.expression,pool.mode,() => d.shift()!).total,11);
+  }
+  assert.equal(adjustedAttackPool("2d20+10","lowest",0,3).expression,"2d20+10");
 });

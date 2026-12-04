@@ -595,3 +595,32 @@
 .cast-caption small{font-weight:600;letter-spacing:.08em}
 .cast-caption strong{margin:.35rem 0;color:#fff;font:500 clamp(1.8rem,5vw,4rem)/1.05 Georgia,serif}
 @media(prefers-reduced-motion:no-preference){.combat-manifestation[data-reduced="false"]:popover-open{animation:cast-curtain 4.8s ease both}.combat-manifestation[data-reduced="false"] .cast-symbol{animation:cast-emerge .65s ease-out both}@keyframes cast-curtain{0%,100%{opacity:0}9%,89%{opacity:1}}@keyframes cast-emerge{from{opacity:.2;transform:scale(.85)}to{opacity:1;transform:scale(1)}}}
+
+.presence-prompt { max-width:min(29rem,92vw); padding:2rem; color:#f1eeef; background:#17151b; border:1px solid #8d8492; border-radius:.75rem; box-shadow:0 1rem 6rem #000c; }
+.presence-prompt::backdrop { background:#08090cba; }
+.presence-prompt small { color:#c6bdca; }
+.presence-prompt button { margin-top:.5rem; }
+.fear-apparition:popover-open { position:fixed; inset:0; margin:0; width:100%; height:100dvh; max-width:none; max-height:none; padding:0; border:0; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:.6rem; color:#f5f3f9; background:radial-gradient(ellipse,#24232b 0%,#07080beb 68%); pointer-events:none; }
+.fear-apparition img { height:65dvh; max-width:78vw; object-fit:contain; filter:drop-shadow(0 0 1.3rem #e6dcfa70); }
+.fear-apparition strong { font-size:clamp(1.6rem,5vw,3.3rem); }
+.fear-sheet-status { display:flex; align-items:center; gap:.8rem; padding:.6rem 1rem; border-inline-start:2px solid #bcb6ca; background:#24202a; color:#f4f2fa; }
+.fear-sheet-status img { width:2rem; height:3rem; object-fit:contain; }
+.fear-sheet-status small { display:block; color:#ddd6e3; }
+.sheet.fear-marked { isolation:isolate; position:relative; }
+.sheet.fear-marked::before,.sheet.fear-marked::after { content:""; pointer-events:none; position:absolute; z-index:1; inset:0; opacity:.12; background:url('/art/simbolo-medo.webp') left top / 2.8rem 4.5rem repeat-y; mask-image:linear-gradient(90deg,#000,transparent 18%); }
+.sheet.fear-marked::after { transform:rotate(180deg); }
+@media (prefers-reduced-motion:no-preference) {
+  .fear-apparition:not([data-reduced=true]) img { animation:fear-rise 1.6s ease-out both; }
+  .sheet.fear-marked::before,.sheet.fear-marked::after { animation:fear-spread 8s ease-out both; }
+}
+@keyframes fear-rise { from { transform:scale(.72); opacity:.1; } to { transform:scale(1); opacity:1; } }
+@keyframes fear-spread { from { clip-path:inset(0 0 94%); } to { clip-path:inset(0); } }
+.fear-marked .overview-card,.fear-marked .overview-attributes button { position:relative; }
+.fear-marked .overview-card::after,.fear-marked .overview-attributes button::after { content:""; pointer-events:none; position:absolute; background:url('/art/simbolo-medo.webp') center / contain no-repeat; opacity:.14; }
+.fear-marked .overview-card::after { right:6%; top:4%; width:19%; height:55%; transform:rotate(14deg); }
+.fear-marked .overview-attributes button::after { right:.35rem; bottom:0; width:1.45rem; height:75%; }
+@media (prefers-reduced-motion:no-preference) {
+  .fear-marked .overview-attributes button::after { animation:fear-spread 1.3s ease-out both; }
+  .fear-marked .overview-attributes button:nth-child(2n)::after { animation-delay:.45s; }
+  .fear-marked .overview-attributes button:nth-child(3n)::after { animation-delay:.95s; }
+}

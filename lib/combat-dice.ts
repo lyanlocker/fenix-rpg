@@ -123,10 +123,12 @@ export function adjustedAttackPool(
   expression: string,
   mode: AttackMode,
   delta: number,
+  fear = 0,
 ) {
   const input = parseAttackDice(expression);
-  if (!delta) return { expression, mode };
-  const value = (mode === "lowest" ? 2 - input.count : input.count) + delta;
+  if (!delta && !fear) return { expression, mode };
+  const base = mode === "lowest" ? 2 - input.count : input.count;
+  const value = (fear && base > 0 ? Math.max(0, base - fear) : base) + delta;
   const count = value > 0 ? value : 2 - value;
   const result = `${count}d20${input.bonus >= 0 ? "+" : ""}${input.bonus}`;
   parseAttackDice(result);

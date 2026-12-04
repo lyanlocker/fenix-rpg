@@ -184,19 +184,48 @@ export default function CreatureSheetActions({
                 <p>{p.text}</p>
               </details>
               <div>
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() =>
-                    void send({
-                      kind: "creaturePower",
-                      note: p.name.slice(0, 300),
-                    })
-                  }
-                >
-                  {onAction ? "Usar poder" : "Preparar poder"}
-                </button>
+                {onAction && p.timing === "Presença" ? (
+                  <form
+                    onSubmit={(ev) => {
+                      ev.preventDefault();
+                      const dc = Number(
+                        new FormData(ev.currentTarget).get("dc"),
+                      );
+                      void send({
+                        kind: "presence",
+                        resistance: { save: "Vontade", dc },
+                      });
+                    }}
+                  >
+                    <label>
+                      DT de Vontade
+                      <input
+                        type="number"
+                        name="dc"
+                        required
+                        min={1}
+                        max={999}
+                        defaultValue={p.text.match(/\bDT\s*(\d+)/i)?.[1]}
+                      />
+                    </label>
+                    <button disabled={disabled}>Pedir Vontade a todos</button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() =>
+                      void send({
+                        kind: "creaturePower",
+                        note: p.name.slice(0, 300),
+                      })
+                    }
+                  >
+                    {onAction ? "Usar poder" : "Preparar poder"}
+                  </button>
+                )}
                 {onAction &&
+                  p.timing !== "Presença" &&
                   target &&
                   powerResistances(p.text).map((resistance) => (
                     <button

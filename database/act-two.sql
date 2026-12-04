@@ -191,7 +191,21 @@ begin
   end if;
   if ctx->>'role'='player' then
     actor := room.encounter->'participants'->(room.encounter->>'turn')::integer;
-    if (actor->>'id' is distinct from ctx->>'actorId' and (reaction_agent is null or reaction_agent is distinct from requested_agent_id)) or not coalesce((room.encounter->>'active')::boolean,false) then raise exception 'Aguarde seu turno'; end if;
+    if (actor->>'id' is distinct from ctx->>'actorId' and (reaction_agent is null or reaction_agent is distinct from requested_agent_id))
+        or not coalesce((room.encounter->>'active')::boolean,false) then
+      -- Server-authored, one-shot Vontade response for this actor, including during a pause.
+      if not exists (
+        select 1 from jsonb_array_elements(room.encounter#>'{combat,effects}') prior
+        join jsonb_array_elements(next_encounter#>'{combat,effects}') updated on updated->>'id' = prior->>'id'
+        where prior->>'targetId' = ctx->>'actorId' and prior ? 'fear'
+          and prior#>'{fear,result}' is null and updated#>'{fear,result}' is not null
+          and next_encounter#>>'{combat,events,-1,presenceResponse}' = prior->>'id'
+          and next_encounter#>>'{combat,events,-1,actorId}' = ctx->>'actorId'
+          and next_encounter->'participants' = room.encounter->'participants'
+          and next_encounter->'turn' = room.encounter->'turn'
+          and agent_changes = '[]'::jsonb
+      ) then raise exception 'Aguarde seu turno'; end if;
+    end if;
   end if;
   if next_encounter->>'id' is distinct from room.encounter->>'id'
     or next_encounter->>'campaign_id' is distinct from room.campaign_id::text

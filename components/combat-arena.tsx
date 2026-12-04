@@ -32,6 +32,7 @@ import {
   accessoryDefenseBonus,
   skillAttributes,
 } from "@/lib/rules";
+import { fearLoss } from "@/lib/fear";
 import { weaponRollSuggestion, type AttackMode } from "@/lib/combat-dice";
 import type { Agent } from "@/lib/rules";
 import type { Encounter } from "@/lib/model";
@@ -705,8 +706,10 @@ export default function CombatArena({
                 </small>
               </details>
             )}
+            {fearLoss(combat.effects, mine?.id) > 0 && <div className="fear-sheet-status">
+              <img src="/art/simbolo-medo.webp" alt="" /><strong>Dado do Medo · −{fearLoss(combat.effects, mine?.id)} em todos os testes de atributo</strong></div>}
             {(combat.effects || []).some(
-              (x) => x.targetId === mine?.id || x.sourceId === mine?.id,
+              (x) => !x.fear && (x.targetId === mine?.id || x.sourceId === mine?.id),
             ) && (
               <div
                 className="hint arena-active-effects"
@@ -716,7 +719,7 @@ export default function CombatArena({
                 {(combat.effects || [])
                   .filter(
                     (x) =>
-                      (x.targetId === mine?.id || x.sourceId === mine?.id) &&
+                      !x.fear && (x.targetId === mine?.id || x.sourceId === mine?.id) &&
                       powerEffectActive(x, e),
                   )
                   .map((x) => (
@@ -1217,7 +1220,7 @@ export default function CombatArena({
                         </select>
                       </label>
                       <p className="hint">
-                        Informe os dados base. Os bônus de habilidades são
+                        Informe os dados base. O Dado do Medo é descontado automaticamente. Os bônus de habilidades são
                         somados automaticamente e o dano é uma etapa separada.
                       </p>
                     </div>

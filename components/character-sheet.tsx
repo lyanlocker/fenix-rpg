@@ -30,7 +30,6 @@ import {
   attributes,
   skillAttributes,
   skillBonus,
-  effectiveAttributes,
   carryingCapacity,
   carriedSpaces,
   inventorySpaces,
@@ -45,6 +44,7 @@ import {
   type Item,
   type Resource,
 } from "@/lib/rules";
+import { fearAttributes, fearLoss } from "@/lib/fear";
 import { attributeNames } from "@/lib/creation";
 import type { Roll } from "@/lib/model";
 import { Modal, download } from "./ui";
@@ -246,7 +246,10 @@ export default function CharacterSheet({ id }: { id: string }) {
     );
   const agent = a,
     max = maximums(a),
-    effective = effectiveAttributes(a),
+    encounter = game.state.encounters.find(e => e.started && e.campaign_id === a.campaign_id && e.participants.some(p => p.agentId === id)),
+    participant = encounter?.participants.find(p => p.agentId === id),
+    loss = game.access.isPlayer ? (game.sheetFear?.id === id ? game.sheetFear.loss : 0) : fearLoss(encounter?.combat?.effects, participant?.id),
+    effective = fearAttributes(a, loss),
     kind: Item["kind"] =
       section === "Armas"
         ? "Arma"
@@ -296,7 +299,7 @@ export default function CharacterSheet({ id }: { id: string }) {
   function test(s: string, bonus = 0, label = s) {
     void roll(
       label,
-      effectiveAttributes(agent)[combatSkillAttribute(agent,s)],
+      effective[combatSkillAttribute(agent,s)],
       skillBonus(agent, s).total + bonus,
     );
   }
@@ -433,8 +436,10 @@ export default function CharacterSheet({ id }: { id: string }) {
   ).map(combatItem).filter(i => matchesElement(i, selectedElement) && normalize(i.name).includes(normalize(itemQuery.trim())));
   return (
     <div
-      className={`page sheet ${otherFace && faceAvailable ? "alternate-face" : ""}`}
+      className={`page sheet ${loss ? "fear-marked" : ""} ${otherFace && faceAvailable ? "alternate-face" : ""}`}
     >
+      {loss > 0 && <div className="fear-sheet-status" role="status"><img src="/art/simbolo-medo.webp" alt="" />
+        <div><strong>Dado do Medo · −{loss}</strong><small>Todos os atributos até a fuga ou o fim do combate.</small></div></div>}
       <DiceRoller
         busy={busy}
         onRoll={(expression) => roll("Dados livres", 1, 0, expression)}
@@ -612,6 +617,7 @@ export default function CharacterSheet({ id }: { id: string }) {
           >
             {section === "Resumo" ? (
               <CharacterOverview
+                fear={loss}
                 agent={a}
                 maximums={max}
                 busy={busy}

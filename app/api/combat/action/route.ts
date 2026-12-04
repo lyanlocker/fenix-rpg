@@ -43,6 +43,7 @@ const schema = z
           "delay",
           "damage",
           "creaturePower",
+          "presence", "presenceSave",
           "creatureRoll",
           "ritualSave",
         ]),

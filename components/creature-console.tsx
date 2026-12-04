@@ -204,6 +204,41 @@ export default function CreatureConsole({
           )}
         </header>
       )}
+      {encounter.started &&
+        encounter.combat?.effects.some((e) => e.fear) &&
+        !fixedId && (
+          <details className="gm-pending">
+            <summary>Presença Perturbadora · respostas dos agentes</summary>
+            {encounter.combat.effects
+              .filter((e) => e.fear)
+              .map((e) => (
+                <p key={e.id}>
+                  <b>
+                    {
+                      encounter.participants.find((p) => p.id === e.targetId)
+                        ?.name
+                    }
+                  </b>{" "}
+                  · {e.name} · DT {e.fear!.dc} ·{" "}
+                  {e.fear!.result === undefined ? (
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        void act(
+                          { kind: "presenceSave", eventId: e.id },
+                          e.targetId,
+                        )
+                      }
+                    >
+                      Rolar Vontade pelo agente
+                    </button>
+                  ) : (
+                    `Vontade ${e.fear!.result} · ${e.fear!.loss ? "Dado do Medo " + e.fear!.loss : e.fear!.result >= e.fear!.dc ? "resistiu" : "falha simples"}`
+                  )}
+                </p>
+              ))}
+          </details>
+        )}
       {pending.length > 0 && (
         <section aria-label="Resistências pendentes" className="gm-pending">
           <h4>Resistências pendentes</h4>

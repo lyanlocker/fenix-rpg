@@ -67,6 +67,31 @@ begin
   revision:=(result#>>'{combat,revision}')::integer;
   denied:=false;begin perform public.fenix_commit_combat_action(server_key,player,aid,null,eid,revision,encounter,'[]'::jsonb);exception when others then denied:=true;end;
   if not denied then raise exception 'Off-turn player committed action';end if;
+  -- A personal presence response works off-turn and during a pause, once only.
+  encounter:=jsonb_set(encounter,'{active}','false');
+  encounter:=jsonb_set(encounter,'{combat,effects}',jsonb_build_array(jsonb_build_object(
+    'id','my-presence','sourceId',pa,'targetId',pa,'fear',jsonb_build_object('dc',30))));
+  result:=public.fenix_save_combat(campaign,room_key,encounter,revision,keys);
+  revision:=(result->>'revision')::integer;
+  view_data:=public.fenix_load_player_combat(aid,player);
+  if view_data#>>'{effects,0,fear,dc}' is distinct from '30' then raise exception 'Prompt missing'; end if;
+  encounter:=jsonb_set(encounter,'{combat,effects,0,fear}','{"dc":30,"result":20,"loss":3}');
+  encounter:=jsonb_set(encounter,'{combat,events}',jsonb_build_array(jsonb_build_object(
+    'id',gen_random_uuid(),'actorId',pa,'targetIds','[]'::jsonb,'presenceResponse','my-presence')));
+  denied:=false;
+  begin perform public.fenix_commit_combat_action(server_key,player,bid,null,eid,revision,encounter,'[]');
+    exception when others then denied:=true; end;
+  if not denied then raise exception 'Another player answered this presence'; end if;
+  result:=public.fenix_commit_combat_action(server_key,player,aid,null,eid,revision,encounter,'[]');
+  revision:=(result#>>'{combat,revision}')::integer;
+  if result#>>'{combat,effects,0,fear,loss}' is distinct from '3' then raise exception 'Fear was not synchronized'; end if;
+  denied:=false;
+  begin perform public.fenix_commit_combat_action(server_key,player,aid,null,eid,revision,encounter,'[]');
+    exception when others then denied:=true; end;
+  if not denied then raise exception 'Duplicate presence response accepted'; end if;
+  result:=public.fenix_combat_initiative(aid,player,eid,null);
+  if jsonb_array_length(result#>'{roll,dice}') is distinct from 2 then raise exception 'Feared initiative did not roll two dice'; end if;
+  revision:=(result#>>'{combat,revision}')::integer;
   encounter:=jsonb_set(encounter,'{participants,0,playerAccess}','false');
   perform public.fenix_save_combat(campaign,room_key,encounter,revision,keys);
   if public.fenix_load_player_combat(aid,player) is not null then raise exception 'Revoked player retained room';end if;
