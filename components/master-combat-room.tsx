@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Swords, SlidersHorizontal } from "lucide-react";
 import { useGame } from "./game-shell";
 import { Modal } from "./ui";
+import {ThreatDetails} from "./threats";
 import CreatureConsole from "./creature-console";
 import CombatManifestation from "./combat-manifestation";
 import CombatArena, { CombatEvents, type ArenaView } from "./combat-arena";
@@ -24,10 +25,12 @@ export default function MasterCombatRoom({
   agents,
   busy,
   onCommand,
+  sheetId,onSheet,
   save,
 }: {
   encounter: Encounter;
   agents: Agent[];
+  sheetId:string|null; onSheet:(id:string|null)=>void;
   busy: boolean;
   onCommand: (command: CombatCommand, actorId: string) => Promise<void>;
   save: (encounter: Encounter) => Promise<void>;
@@ -85,9 +88,25 @@ export default function MasterCombatRoom({
       setError((reason as Error).message);
     }
   }
+  const sheetParticipant = encounter.participants.find(
+    (p) => p.id === sheetId && !p.agentId,
+  );
+  const sheetThreat = game.allThreats.find(
+    (t) => t.id === sheetParticipant?.threatId,
+  );
+  const consolePanel = (
+    <CreatureConsole
+      encounter={encounter}
+      agents={agents}
+      busy={busy}
+      act={act}
+      showSheet={onSheet}
+    />
+  );
   return (
     <section className="master-arena-controls">
       <CombatManifestation events={view.events} />
+      {!open && consolePanel}
       <div className="combat-toolbar">
         <button disabled={!encounter.started} onClick={() => setOpen(true)}>
           <Swords size={17} /> Sala interativa
@@ -139,12 +158,10 @@ export default function MasterCombatRoom({
             agent={agent}
             master
             masterConsole={
-              <CreatureConsole
-                encounter={encounter}
-                agents={agents}
-                busy={busy}
-                act={act}
-              />
+              <>
+                {error && <p role="alert">{error}</p>}
+                {consolePanel}
+              </>
             }
             resolve={act}
             busy={busy}
@@ -152,6 +169,28 @@ export default function MasterCombatRoom({
             onCommand={(c) => void act(c)}
           />
         </Modal>
+      )}
+      {sheetParticipant && sheetThreat && (
+        <ThreatDetails
+          threat={sheetThreat}
+          onClose={() => onSheet(null)}
+          controls={
+            <>
+              {error && (
+                <p role="alert" className="arena-error">
+                  {error}
+                </p>
+              )}
+              <CreatureConsole
+                encounter={encounter}
+                agents={agents}
+                busy={busy}
+                act={act}
+                fixedId={sheetParticipant.id}
+              />
+            </>
+          }
+        />
       )}
       {rules && (
         <CombatRuleEditor

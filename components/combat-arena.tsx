@@ -135,7 +135,7 @@ export function CombatEvents({
               </span>
             )}
             {event.resolved && <span className="muted small">Resolvido</span>}
-            {event.pending && !event.resolved && resolve && (
+            {event.pending && !event.ritualCheck && !event.resolved && resolve && (
               <form
                 className="arena-resolve"
                 onSubmit={(e) => {

@@ -171,3 +171,12 @@ const rules: Record<string, RitualTableRule> = {
 export function ritualTableRule(name: string): RitualTableRule | undefined {
   return rules[name.trim().toLocaleLowerCase("pt-BR")];
 }
+
+export function resistanceRule(request: {
+  name: string;
+  save?: "Fortitude" | "Reflexos" | "Vontade";
+}): RitualTableRule | undefined {
+  return request.save
+    ? { guide: "", save: request.save }
+    : ritualTableRule(request.name);
+}

@@ -42,12 +42,21 @@ const schema = z
           "resolve",
           "delay",
           "damage",
+          "creaturePower",
           "creatureRoll",
           "ritualSave",
         ]),
         afterId: z.string().uuid().optional(),
         attackDice: z.string().trim().min(1).max(40).optional(),
         attackMode: z.enum(["highest", "lowest"]).optional(),
+        resistance: z
+          .object({
+            save: z.enum(["Fortitude", "Reflexos", "Vontade"]),
+            dc: z.number().int().min(1).max(999),
+          })
+          .strict()
+          .optional(),
+        applyDamage: z.boolean().optional(),
         damageDice: z.string().trim().min(1).max(80).optional(),
         skipDamage: z.boolean().optional(),
         optionId: z.string().max(200).optional(),

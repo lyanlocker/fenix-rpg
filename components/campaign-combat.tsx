@@ -21,7 +21,7 @@ import { ThreatArtwork, ThreatArtViewer } from "./threat-artwork";
 import { threatArtId, threatArtwork } from "@/lib/threat-art";
 import { useGame } from "./game-shell";
 import { Modal } from "./ui";
-import { ThreatContent, ThreatDetails } from "./threats";
+import { ThreatContent } from "./threats";
 import { parseThreatTest, type Threat } from "@/lib/threats";
 import {
   advanceTurn,
@@ -58,7 +58,7 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
   const [selected, setSelected] = useState<string | null>(null),
     [name, setName] = useState(""),
     [picker, setPicker] = useState<"threat" | "agent" | "manual" | null>(null),
-    [details, setDetails] = useState<Threat | null>(null),
+    [sheetId,setSheetId]=useState<string|null>(null),
     [artPreview, setArtPreview] = useState<{ id: string; name: string } | null>(
       null,
     ),
@@ -353,30 +353,9 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
     }
     await save(reorderEncounter({ ...encounter, participants }));
   }
-  async function rollThreat(
-    p: Participant,
-    expression: string,
-    label: string,
-    damageRoll = false,
-  ) {
-    const test = damageRoll
-      ? { attribute: 1, bonus: 0 }
-      : parseThreatTest(expression);
-    const roll = await game.roll(
-      null,
-      `${p.name} · ${label}`,
-      test.attribute,
-      test.bonus,
-      damageRoll ? expression : "",
-      p.hidden,
-      campaignId,
-    );
-    game.setNotice(`${p.name} · ${label}: ${roll.total} (${roll.expression})`);
-    if (damageRoll) setHpAmount(String(Math.max(0, roll.total)));
-  }
   if (!game.ready || !game.access.ready || game.access.isPlayer) return null;
   return (
-    <section className="combat" aria-label="Combate da campanha">
+    <section className="combat" id="combate-da-campanha" aria-label="Combate da campanha">
       <div className="section-title">
         <h3>
           <Swords size={20} />
@@ -555,6 +534,26 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
               threats={threats}
               artOverrides={artOverrides}
             />
+            <MasterCombatRoom
+              key={encounter.id}
+              encounter={encounter}
+              agents={agents}
+              sheetId={sheetId} onSheet={setSheetId}
+              busy={busy}
+              onCommand={combatAction}
+              save={async (e) => {
+                if (lock.current) return;
+                lock.current = true;
+                actionVersion.current++;
+                setBusy(true);
+                try {
+                  await save(e);
+                } finally {
+                  lock.current = false;
+                  setBusy(false);
+                }
+              }}
+            />
             <details className="encounter-setup" key={encounter.id + encounter.started} open={!encounter.started}>
               <summary>Preparar participantes e iniciativa</summary>
               <div className="combat-toolbar">
@@ -603,25 +602,6 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                 </button>
               </div>
             </details>
-            <MasterCombatRoom
-              key={encounter.id}
-              encounter={encounter}
-              agents={agents}
-              busy={busy}
-              onCommand={combatAction}
-              save={async (e) => {
-                if (lock.current) return;
-                lock.current = true;
-                actionVersion.current++;
-                setBusy(true);
-                try {
-                  await save(e);
-                } finally {
-                  lock.current = false;
-                  setBusy(false);
-                }
-              }}
-            />
             <PresentationLauncher
               key={encounter.id}
               encounter={encounter}
@@ -843,7 +823,7 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                         </b>
                       </span>
                       {t && (
-                        <button onClick={() => setDetails(t)}>Ver ficha</button>
+                        <button onClick={() => setSheetId(p.id)}>Ver ficha</button>
                       )}
                     </div>
                     <div className="combat-condition-row">
@@ -904,39 +884,6 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                             {conditionDefinitions.find((x) => x.name === c)
                               ?.description || c}
                           </p>
-                        ))}
-                      </details>
-                    )}
-                    {t && t.attacks.length > 0 && (
-                      <details className="combat-attacks">
-                        <summary>Ataques e rolagens</summary>
-                        {t.attacks.map((a, i) => (
-                          <div key={i}>
-                            <span>{a.name}</span>
-                            <button
-                              onClick={() =>
-                                void run(() =>
-                                  rollThreat(p, a.test, `Ataque · ${a.name}`),
-                                )
-                              }
-                            >
-                              Teste {a.test}
-                            </button>
-                            <button
-                              onClick={() =>
-                                void run(() =>
-                                  rollThreat(
-                                    p,
-                                    a.damage,
-                                    `Dano · ${a.name}`,
-                                    true,
-                                  ),
-                                )
-                              }
-                            >
-                              Dano {a.damage}
-                            </button>
-                          </div>
                         ))}
                       </details>
                     )}
@@ -1013,9 +960,6 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
           name={artPreview.name}
           onClose={() => setArtPreview(null)}
         />
-      )}
-      {details && (
-        <ThreatDetails threat={details} onClose={() => setDetails(null)} />
       )}
     </section>
   );

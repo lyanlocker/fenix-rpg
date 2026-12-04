@@ -1,8 +1,9 @@
 "use client";
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { Plus, Search, Skull, Upload, Download } from "lucide-react";
 import { useGame } from "./game-shell";
 import { Modal, download } from "./ui";
+import CreatureSheetActions from "./creature-sheet-actions";
 import { GithubThreatPanel } from "./github-threat-panel";
 import { ThreatImageEditor, ThreatImagePicker } from "./threat-image-editor";
 import { bookNames } from "@/lib/books";
@@ -24,7 +25,9 @@ export function ThreatDetails({
   threat: t,
   onClose,
   onChoose,
+  controls,
 }: {
+  controls?:ReactNode;
   threat: Threat;
   onClose: () => void;
   onChoose?: (t: Threat) => void;
@@ -34,6 +37,7 @@ export function ThreatDetails({
   const artwork = threatArtwork(artId, game.threatLibrary.library.art);
   return (
     <Modal title={t.name} onClose={onClose} wide>
+      {controls ?? (game.access.ready && !game.access.isPlayer && <CreatureSheetActions name={t.name} threat={t} />)}
       {artId && (
         <figure className="threat-detail-art">
           <ThreatArtwork artId={artId} artwork={artwork} name={t.name} full />

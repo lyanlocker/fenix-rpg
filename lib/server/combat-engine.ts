@@ -1,4 +1,4 @@
-import { ritualTableRule } from "../ritual-table";
+import { resistanceRule, ritualTableRule } from "../ritual-table";
 import { catalogElement } from "../catalog-elements";
 import { ritualAttribute } from "../sheet-passives";
 import { combatRuleName, combatSkillAttribute } from "../combat-metadata";
@@ -250,9 +250,13 @@ export function executeCombatCommand(
       (i) =>
         i.id === command.optionId && giftDefinition(i)?.execution === "Reação",
     );
-  if (command.kind === "creatureRoll" || command.kind === "ritualSave") {
-    if (context.role !== "master" || !e.active)
-      fail("Somente o mestre pode rolar aqui durante um combate ativo.");
+  if (
+    command.kind === "creatureRoll" ||
+    command.kind === "creaturePower" ||
+    command.kind === "ritualSave"
+  ) {
+    if (context.role !== "master")
+      fail("Somente o mestre pode controlar criaturas e resistências.");
     const testRoll = () =>
       safeDice(() =>
         rollAttackDice(
@@ -261,20 +265,67 @@ export function executeCombatCommand(
           roll,
         ),
       );
-    if (command.kind === "creatureRoll") {
+    if (command.kind !== "ritualSave") {
       if (p.agentId) fail("Escolha uma criatura.");
+      const ids = [...new Set(command.targetIds || [])];
+      if (ids.length > 1) fail("Escolha um alvo por rolagem.");
+      const target = ids.length
+        ? e.participants.find((t) => t.id === ids[0])
+        : undefined;
+      if (ids.length && !target) fail("Alvo indisponível.");
+      event.targetIds = ids;
+      event.secret ||= !!target?.hidden;
       event.label = command.note || "Teste de criatura";
-      const result = command.damageDice
-        ? safeDice(() => rollDamageDice(command.damageDice!, roll))
-        : testRoll();
-      addRoll(event.label, result);
-      event.text = p.name + " · " + event.label + ": " + result.total + ".";
+      if (command.kind === "creaturePower") {
+        if (!command.note?.trim()) fail("Informe o nome do poder.");
+        if (command.resistance) {
+          if (
+            !target ||
+            !["Reflexos", "Fortitude", "Vontade"].includes(
+              command.resistance.save,
+            ) ||
+            !Number.isInteger(command.resistance.dc) ||
+            command.resistance.dc < 1 ||
+            command.resistance.dc > 999
+          )
+            fail("Escolha um alvo e uma resistência válida.");
+          event.ritualCheck = {
+            name: event.label,
+            ...command.resistance,
+            tested: [],
+          };
+          event.pending = "interpretation";
+        }
+        event.text =
+          p.name +
+          " usou " +
+          event.label +
+          (target ? " em " + target.name : "") +
+          ".";
+      } else {
+        const result = command.damageDice
+          ? safeDice(() => rollDamageDice(command.damageDice!, roll))
+          : testRoll();
+        addRoll(event.label, result);
+        event.text =
+          p.name +
+          " · " +
+          event.label +
+          ": " +
+          result.total +
+          (target ? " → " + target.name : "") +
+          ".";
+        if (target && command.damageDice && command.applyDamage) {
+          event.proposedDamage = Math.max(0, result.total);
+          event.pending = "damage";
+        }
+      }
     } else {
       const source = ledger.events.find(
         (ev) => ev.id === command.eventId && ev.pending && !ev.resolved,
       );
       const request = source?.ritualCheck,
-        rule = request && ritualTableRule(request.name);
+        rule = request && resistanceRule(request);
       if (!source || !request || !rule?.save)
         fail("Teste indisponível ou já resolvido.");
       if (
@@ -284,6 +335,7 @@ export function executeCombatCommand(
         fail("Alvo indisponível para este teste.");
       const result = addRoll(rule.save, testRoll()),
         pass = result.total >= request.dc;
+      event.resistanceOf = source.id;
       event.label = source.label;
       event.secret ||= source.secret;
       event.targetIds = [p.id];

@@ -1,95 +1,24 @@
 "use client";
 import { useState } from "react";
 import { useGame } from "./game-shell";
-import { ThreatDetails } from "./threats";
+import CreatureSheetActions from "./creature-sheet-actions";
+import { creatureDice, creatureTests, isPool } from "@/lib/creature-actions";
 import type { CombatCommand, CombatEvent } from "@/lib/combat-actions";
 import type { Encounter } from "@/lib/model";
 import type { Agent } from "@/lib/rules";
 import { effectiveAttributes, skillBonus } from "@/lib/rules";
 import { combatSkillAttribute } from "@/lib/combat-metadata";
-import { ritualTableRule } from "@/lib/ritual-table";
-type Act = (command: CombatCommand, id: string) => void;
-type RollOption = { label: string; expression: string; damage?: boolean };
-function dice(expression: string, damage = false): Partial<CombatCommand> {
-  const s = expression.trim().replace(/\s/g, "");
-  return damage
-    ? { damageDice: s }
-    : {
-        attackDice: s.replace(/^[-−–]/, ""),
-        attackMode: /^[-−–]/.test(s) ? "lowest" : "highest",
-      };
-}
-function CreatureDice({
-  rolls,
-  busy,
-  act,
-}: {
-  rolls: RollOption[];
-  busy: boolean;
-  act: (c: Partial<CombatCommand>) => void;
-}) {
-  const [selected, setSelected] = useState(""),
-    [formula, setFormula] = useState(""),
-    [damage, setDamage] = useState(false);
-  return (
-    <form
-      className="creature-dice"
-      onSubmit={(ev) => {
-        ev.preventDefault();
-        act({
-          ...dice(formula, damage),
-          note: selected ? rolls[Number(selected)].label : "Rolagem livre",
-        });
-      }}
-    >
-      <label>
-        Rolagem
-        <select
-          value={selected}
-          onChange={(ev) => {
-            const i = ev.target.value,
-              r = i ? rolls[Number(i)] : undefined;
-            setSelected(i);
-            setFormula(r?.expression || "");
-            setDamage(!!r?.damage);
-          }}
-        >
-          <option value="">Rolagem livre</option>
-          {rolls.map((r, i) => (
-            <option key={i} value={i}>
-              {r.label} · {r.expression}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Dados
-        <input
-          required
-          placeholder="3d20+10"
-          value={formula}
-          onChange={(ev) => setFormula(ev.target.value)}
-        />
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          checked={damage}
-          onChange={(ev) => setDamage(ev.target.checked)}
-        />{" "}
-        Somar dados de dano
-      </label>
-      <button disabled={busy}>Rolar</button>
-    </form>
-  );
-}
+import { resistanceRule } from "@/lib/ritual-table";
+type Act = (command: CombatCommand, id: string) => Promise<void>;
 function Resistance({
   event,
   encounter,
   agents,
   busy,
   act,
+  preferred,
 }: {
+  preferred?: string;
   event: CombatEvent;
   encounter: Encounter;
   agents: Agent[];
@@ -100,18 +29,22 @@ function Resistance({
     [id, setId] = useState(""),
     [override, setOverride] = useState<string | null>(null);
   const request = event.ritualCheck!,
-    rule = ritualTableRule(request.name);
+    rule = resistanceRule(request);
   if (!rule?.save) return null;
   const candidates = encounter.participants.filter(
     (p) =>
       (rule.trap || event.targetIds.includes(p.id)) &&
       !request.tested.includes(p.id),
   );
-  const target = candidates.find((p) => p.id === id) || candidates[0];
+  const target =
+    candidates.find((p) => p.id === id) ||
+    candidates.find((p) => p.id === preferred) ||
+    candidates.find((p) => !p.agentId) ||
+    candidates[0];
   const threat = allThreats.find((t) => t.id === target?.threatId),
     agent = agents.find((a) => a.id === target?.agentId);
   let suggestion =
-    Object.entries(threat?.tests || {}).find(
+    Object.entries(threat ? creatureTests(threat) : {}).find(
       ([k]) => k.toLowerCase() === rule.save!.toLowerCase(),
     )?.[1] || "";
   if (agent) {
@@ -120,7 +53,7 @@ function Resistance({
       bonus = skillBonus(agent, rule.save).total;
     suggestion = (n ? n + "d20" : "-2d20") + (bonus < 0 ? "" : "+") + bonus;
   }
-  const formula = override ?? suggestion;
+  const formula = override ?? (isPool(suggestion) ? suggestion : "");
   return (
     <form
       className="ritual-resistance"
@@ -128,15 +61,17 @@ function Resistance({
         ev.preventDefault();
         if (target)
           act(
-            { kind: "ritualSave", eventId: event.id, ...dice(formula) },
+            { kind: "ritualSave", eventId: event.id, ...creatureDice(formula) },
             target.id,
           );
-        setOverride(null);
       }}
     >
       <strong>
         {event.label} · {rule.save} DT {request.dc}
       </strong>
+      <small>
+        {request.save ? "Criatura" : "Conjurador"} · {event.actor}
+      </small>
       {rule.trap && <p>Símbolo armado. Escolha quem tocou a superfície.</p>}
       <label>
         Alvo
@@ -166,6 +101,31 @@ function Resistance({
       <button disabled={busy || !target || !formula}>
         {rule.trap ? "Disparar armadilha e testar" : "Testar resistência"}
       </button>
+      {
+        <details>
+          <summary>
+            {rule.trap ? "Desarmar sem disparar" : "Dispensar resistência"}
+          </summary>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void act(
+                {
+                  kind: "resolve",
+                  eventId: event.id,
+                  note: rule.trap
+                    ? "O mestre desarmou o símbolo sem disparar a armadilha."
+                    : "O mestre dispensou o teste de resistência.",
+                },
+                event.actorId,
+              )
+            }
+          >
+            {rule.trap ? "Confirmar desarme" : "Confirmar dispensa"}
+          </button>
+        </details>
+      }
     </form>
   );
 }
@@ -174,86 +134,162 @@ export default function CreatureConsole({
   agents,
   busy,
   act,
+  fixedId,
+  showSheet,
 }: {
   encounter: Encounter;
   agents: Agent[];
   busy: boolean;
   act: Act;
+  fixedId?: string;
+  showSheet?: (id: string) => void;
 }) {
   const { allThreats } = useGame(),
-    [id, setId] = useState(""),
-    [open, setOpen] = useState(false);
-  const creatures = encounter.participants.filter((p) => !p.agentId),
-    current = encounter.participants[encounter.turn];
+    [choice, setChoice] = useState("");
+  const creatures = encounter.participants.filter((p) => !p.agentId);
+  const current = encounter.participants[encounter.turn];
   const selected =
-    creatures.find((p) => p.id === id) ||
+    creatures.find((p) => p.id === (fixedId || choice)) ||
     creatures.find((p) => p.id === current?.id) ||
     creatures[0];
   const threat = allThreats.find((t) => t.id === selected?.threatId);
-  const rolls: RollOption[] = [
-    ...Object.entries(threat?.tests || {}).map(([label, expression]) => ({
-      label,
-      expression,
-    })),
-    ...(threat?.attacks || []).flatMap((a) => [
-      { label: "Ataque · " + a.name, expression: a.test },
-      { label: "Dano · " + a.name, expression: a.damage, damage: true },
-    ]),
-    ...Object.entries(threat?.attributes || {}).map(([label, n]) => ({
-      label,
-      expression: n ? n + "d20" : "-2d20",
-    })),
-  ];
+  const events = encounter.combat?.events || [];
+  const pending = encounter.started
+    ? events.filter((ev) => ev.ritualCheck && !ev.resolved)
+    : [];
+  const latest = events.findLast(
+    (ev) => ev.actorId === selected?.id || (!fixedId && ev.resistanceOf),
+  );
+  const damage = encounter.started
+    ? events.filter(
+        (ev) =>
+          ev.pending === "damage" &&
+          !ev.resolved &&
+          ((!fixedId && ev.resistanceOf) ||
+            ev.actorId === selected?.id ||
+            ev.targetIds.includes(selected?.id || "")) &&
+          !ev.damageRoll,
+      )
+    : [];
+  if (!selected && !pending.length) return null;
   return (
-    <section className="creature-console">
-      {selected && (
-        <details open={!current?.agentId}>
-          <summary>Fichas e dados das criaturas</summary>
-          <label>
-            Criatura
-            <select
-              value={selected.id}
-              onChange={(ev) => {
-                setId(ev.target.value);
-                setOpen(false);
-              }}
-            >
-              {creatures.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                  {p.hidden ? " · oculta" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          {threat && (
-            <button onClick={() => setOpen(true)}>
-              Abrir ficha de {threat.name}
-            </button>
+    <section className="creature-console" aria-label="Comando de criaturas">
+      {!fixedId && (
+        <header className="creature-console-title">
+          <div>
+            <h3>Comando de criaturas</h3>
+            <small>
+              {encounter.started
+                ? encounter.active
+                  ? "Encontro em andamento"
+                  : "Encontro pausado"
+                : "Preparação do encontro"}
+            </small>
+          </div>
+          {selected && (
+            <label>
+              Criatura em foco
+              <select
+                value={selected.id}
+                onChange={(e) => setChoice(e.target.value)}
+              >
+                {creatures.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {p.hidden ? " · oculta" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
-          {open && threat && (
-            <ThreatDetails threat={threat} onClose={() => setOpen(false)} />
-          )}
-          <CreatureDice
-            key={selected.id}
-            rolls={rolls}
-            busy={busy || !encounter.active}
-            act={(cmd) => act({ kind: "creatureRoll", ...cmd }, selected.id)}
-          />
-        </details>
+        </header>
       )}
-      {(encounter.combat?.events || [])
-        .filter((ev) => ev.ritualCheck && !ev.resolved)
-        .map((ev) => (
-          <Resistance
-            key={ev.id}
-            event={ev}
-            encounter={encounter}
-            agents={agents}
-            busy={busy || !encounter.active}
-            act={act}
+      {pending.length > 0 && (
+        <section aria-label="Resistências pendentes" className="gm-pending">
+          <h4>Resistências pendentes</h4>
+          {pending.map((ev) => (
+            <Resistance
+              key={ev.id}
+              event={ev}
+              encounter={encounter}
+              agents={agents}
+              busy={busy}
+              act={act}
+              preferred={selected?.id}
+            />
+          ))}
+        </section>
+      )}
+      {selected && (
+        <>
+          <div className="creature-ident">
+            <div>
+              <strong>{selected.name}</strong>
+              <span>
+                {selected.pv} / {selected.maxPv} PV · Defesa{" "}
+                {selected.defense ?? "—"}
+                {selected.hidden ? " · Oculta" : ""}
+              </span>
+            </div>
+            {threat && showSheet && (
+              <button type="button" onClick={() => showSheet(selected.id)}>
+                Abrir ficha completa
+              </button>
+            )}
+          </div>
+          <CreatureSheetActions
+            key={selected.id}
+            name={selected.name}
+            threat={threat}
+            busy={busy}
+            onAction={
+              encounter.started ? (cmd) => act(cmd, selected.id) : undefined
+            }
+            targets={encounter.participants}
+            campaignId={encounter.campaign_id}
+            hidden={selected.hidden}
           />
-        ))}
+          {latest && (
+            <div className="creature-feedback" role="status">
+              <small>Última ação · {latest.actor}</small>
+              <strong>{latest.text}</strong>
+              {latest.rolls.map((r, i) => (
+                <span key={i}>
+                  {r.label} · {r.expression} = {r.total}
+                </span>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {damage.map((ev) => (
+        <form
+          key={ev.id}
+          className="ritual-resistance"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const amount = Number(new FormData(e.currentTarget).get("amount"));
+            void act({ kind: "resolve", eventId: ev.id, amount }, ev.actorId);
+          }}
+        >
+          <strong>
+            {ev.label} ·{" "}
+            {encounter.participants.find((t) => t.id === ev.targetIds[0])?.name}
+          </strong>
+          <label>
+            Dano após resistências
+            <input
+              name="amount"
+              type="number"
+              min={0}
+              max={100000}
+              defaultValue={ev.proposedDamage || 0}
+              required
+            />
+          </label>
+          <button disabled={busy}>Confirmar dano nos PV</button>
+        </form>
+      ))}
     </section>
   );
 }
