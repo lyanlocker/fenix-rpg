@@ -148,6 +148,9 @@ begin
       if entry ->> 'extraSkill' = 'Iniciativa' then bonus_value := bonus_value + coalesce(nullif((entry ->> 'extraBonus')::integer, 0), 2); end if;
       attribute_value := attribute_value + (select count(*) from jsonb_array_elements(coalesce(entry -> 'enhancements', '[]'::jsonb)) e where e ->> 'bookId' = '01' and e ->> 'name' = 'Destreza');
     end loop;
+    select greatest(0, attribute_value - coalesce(max((effect#>>'{fear,loss}')::integer), 0))
+      into attribute_value from jsonb_array_elements(room.encounter#>'{combat,effects}') effect
+      where effect->>'targetId' = mine->>'id';
     result := public.fenix_roll_shared(requested_agent_id, share_token, face ->> 'name', 'Iniciativa · combate', attribute_value, bonus_value, '');
     initiative_value := (result ->> 'total')::integer;
     result := result || jsonb_build_object('campaign_id', room.campaign_id);

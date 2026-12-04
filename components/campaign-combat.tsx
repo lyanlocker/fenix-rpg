@@ -1,4 +1,5 @@
 "use client";
+import { fearLoss } from "@/lib/fear";
 import { combatDefense, combatThreatDefense } from "@/lib/power-effects";
 import { combatFace } from "@/lib/combat-actions";
 import { useEffect, useRef, useState } from "react";
@@ -332,7 +333,7 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
         const { agent } = await freshAgent(p.agentId);
         const actual = participantFromAgent(agent);
         test = {
-          attribute: actual.initiativeAttribute!,
+          attribute: Math.max(0, actual.initiativeAttribute! - (encounter.started ? fearLoss(encounter.combat?.effects, p.id) : 0)),
           bonus: actual.initiativeBonus!,
         };
       } else test = parseThreatTest(p.initiativeTest || "1d20");
@@ -744,6 +745,8 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                       >
                         {p.hidden ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
+                      {p.agentId && encounter.started && <button type="button" title="Registrar fuga e retirar este agente do combate"
+                        onClick={() => void run(() => save(removeParticipant(encounter, p.id)))}>Registrar fuga</button>}
                       <button
                         aria-label={`Remover ${p.name}`}
                         onClick={() =>

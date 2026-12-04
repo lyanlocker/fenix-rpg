@@ -14,6 +14,7 @@ import {
   attributeForAttack,
   type BonusRoll,
 } from "../power-effects";
+import { fearLoss } from "../fear";
 import { adjustedAttackPool } from "../combat-dice";
 import { ALTERNATE_FACE_ENABLED } from "../features";
 import {
@@ -111,11 +112,12 @@ export function executeCombatCommand(
     (context.actorId !== p.id || p.playerAccess === false)
   )
     fail("Esta ficha não foi liberada para o combate.");
-  if (context.role === "player" && !e.active) fail("O combate está pausado.");
+  if (context.role === "player" && !e.active && command.kind !== "presenceSave") fail("O combate está pausado.");
   const faceOf = (p: Participant) =>
     p.agentId && sheets[p.agentId]
       ? combatFace(sheets[p.agentId], p)
       : undefined;
+  const fear = fearLoss(ledger.effects, p.id);
   const face = faceOf(p),
     changed = new Map<string, { p: Participant; a: Agent }>();
   function saveFace(p: Participant, a: Agent) {
@@ -201,7 +203,7 @@ export function executeCombatCommand(
     attr = combatSkillAttribute(a, skill, attr);
     const count = Math.max(
       0,
-      effectiveAttributes(a)[attr] +
+      effectiveAttributes(a)[attr] - fear +
         fixedBonus(contributions, "attribute", a, undefined, attr),
     );
     const pool = safeDice(() =>
@@ -250,7 +252,39 @@ export function executeCombatCommand(
       (i) =>
         i.id === command.optionId && giftDefinition(i)?.execution === "Reação",
     );
-  if (
+  if (command.kind === "presence") {
+    if (context.role !== "master" || p.agentId) fail("Selecione uma criatura como mestre.");
+    const dc = command.resistance?.dc;
+    if (!dc || !Number.isInteger(dc) || dc < 1 || dc > 999) fail("Informe a DT de Vontade.");
+    let count = 0;
+    for (const target of e.participants) {
+      if (!target.agentId || target.playerAccess === false) continue;
+      const key = "presence:" + p.id + ":" + target.id;
+      if (ledger.uses[key]) continue;
+      ledger.uses[key] = event.id;
+      // Self-scoped effects reach even a hidden agent, without disclosing a hidden creature.
+      ledger.effects.push({
+        id: event.id + ":" + target.id, sourceId: target.id, targetId: target.id,
+        name: p.hidden ? "Presença Perturbadora" : p.name, fear: { dc },
+        grant: "free", noRitual: false, timing: "scene", createdKey: turnKey(e),
+      });
+      count++;
+    }
+    if (!count) fail("Todos os agentes participantes já receberam esta presença.");
+    event.label = "Presença Perturbadora";
+    event.text = `Vontade DT ${dc} enviada a ${count} agente(s).`;
+  } else if (command.kind === "presenceSave") {
+    const effect = ledger.effects.find(x => x.id === command.eventId && x.targetId === p.id && x.fear);
+    if (!face || !effect?.fear || effect.fear.result !== undefined) fail("Este teste já foi respondido ou expirou.");
+    event.presenceResponse = effect.id;
+    const dc = effect.fear.dc;
+    const result = test(face, "Vontade", "PRE");
+    const loss = dc - result.total >= 10 ? addRoll("Dado do Medo", rollDamageDice("1d4", roll)).total : 0;
+    effect.fear = { dc, result: result.total, loss, at: now };
+    event.label = "Presença Perturbadora";
+    event.text = `${p.name} · Vontade ${result.total} contra DT ${dc}. ${result.total >= dc ? "Resistiu." : "Falhou."}`;
+    if (loss) event.text += ` Dado do Medo: ${loss}. Redução ativa: ${fearLoss(ledger.effects, p.id)} em todos os atributos.`;
+  } else if (
     command.kind === "creatureRoll" ||
     command.kind === "creaturePower" ||
     command.kind === "ritualSave"
@@ -333,8 +367,10 @@ export function executeCombatCommand(
         request.tested.includes(p.id)
       )
         fail("Alvo indisponível para este teste.");
-      const result = addRoll(rule.save, testRoll()),
-        pass = result.total >= request.dc;
+      const result = face && fear
+        ? test(face, rule.save, skillAttributes[rule.save])
+        : addRoll(rule.save, testRoll());
+      const pass = result.total >= request.dc;
       event.resistanceOf = source.id;
       event.label = source.label;
       event.secret ||= source.secret;
@@ -643,7 +679,7 @@ export function executeCombatCommand(
       } else if (command.kind === "sustain" || command.kind === "stopEffect") {
         const effect = ledger.effects.find(
           (x) =>
-            x.id === command.eventId &&
+            !x.fear && x.id === command.eventId &&
             x.sourceId === p.id &&
             (x.timing === "sustained" ||
               (command.kind === "stopEffect" && x.timing === "scene")),
@@ -1373,6 +1409,7 @@ export function executeCombatCommand(
                 command.attackDice || suggestion.attack,
                 command.attackMode || suggestion.mode,
                 poolDelta,
+                fear,
               ),
             );
             const baseAttack = safeDice(() =>
@@ -1501,6 +1538,7 @@ export function executeCombatCommand(
                       undefined,
                       "Investigação",
                     ),
+                  fear,
                 ),
               );
               result = addRoll(
@@ -1692,6 +1730,7 @@ export function executeCombatCommand(
                       undefined,
                       skill,
                     ),
+                  fear,
                 ),
               );
               r = addRoll(

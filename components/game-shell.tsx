@@ -33,6 +33,8 @@ import {
   type AccessMode,
 } from "@/lib/access";
 type GameContext = ReturnType<typeof useStore> & {
+  sheetFear: { id: string; loss: number } | null;
+  setSheetFear: (value: { id: string; loss: number } | null) => void;
   threatLibrary: ReturnType<typeof useThreatLibrary>;
   allThreats: Threat[];
   access: AccessMode;
@@ -53,6 +55,7 @@ export default function GameShell({ children }: { children: ReactNode }) {
 function WorkspaceShell({ children }: { children: ReactNode }) {
   const game = useStore(),
     path = usePathname(),
+    [sheetFear, setSheetFear] = useState<{ id: string; loss: number } | null>(null),
     [access, setAccess] = useState<AccessMode>({
       ready: false,
       isPlayer: false,
@@ -71,7 +74,7 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
     [game.state.threats, threatLibrary.library.threats],
   );
   const value: GameContext = {
-    ...game,
+    ...game, sheetFear, setSheetFear,
     access,
     accessHref,
     threatLibrary,

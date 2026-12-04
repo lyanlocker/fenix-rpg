@@ -6,6 +6,8 @@ import { giftDefinition } from "@/lib/jianghu-gifts";
 import { useGame } from "./game-shell";
 import { Modal } from "./ui";
 import CombatManifestation from "./combat-manifestation";
+import { FearPresence } from "./fear-presence";
+import { fearLoss } from "@/lib/fear";
 import CombatArena from "./combat-arena";
 import {
   createPlayerCombatSync,
@@ -138,6 +140,13 @@ export default function PlayerCombat({
   }, [portraitKey, agent.id, token, game.threatLibrary.library.art]);
   const mine = combat?.participants.find((p) => p.mine),
     face = mine ? combatFace(agent, { face: mine.face || "main" }) : agent;
+  const exposures = (combat?.effects || []).filter(e => e.targetId === mine?.id && e.fear);
+  const loss = fearLoss(exposures, mine?.id);
+  const { setSheetFear } = game;
+  useEffect(() => {
+    setSheetFear({ id: agent.id, loss });
+    return () => setSheetFear(null);
+  }, [agent.id, loss, setSheetFear]);
   async function run(command?: CombatCommand) {
     if (!combat || lock.current) return;
     lock.current = true;
@@ -163,7 +172,14 @@ export default function PlayerCombat({
           )
         )
           act.refresh();
-        if (result.combat) setCombat(result.combat);
+        if (result.combat) {
+          setCombat(result.combat);
+          if (command.kind === "presenceSave") {
+            const answer = result.combat.effects.find(e => e.id === command.eventId)?.fear;
+            if (answer?.result !== undefined)
+              game.setNotice(`Vontade ${answer.result} contra DT ${answer.dc} · ${answer.result >= answer.dc ? "resistiu" : "falhou"}.`);
+          }
+        }
         if (result.agentPatch)
           game.mergeCombatAgents([{ id: agent.id, ...result.agentPatch }]);
       } else {
@@ -236,6 +252,8 @@ export default function PlayerCombat({
           />
         </Modal>
       )}
+      <FearPresence effects={exposures} error={error} busy={busy}
+        onSave={eventId => void run({ kind: "presenceSave", eventId })} />
     </>
   );
 }

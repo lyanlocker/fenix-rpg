@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Dices, ChevronDown, Shield, Move, Hand } from "lucide-react";
+import { fearAttributes } from "@/lib/fear";
 import { attributeNames } from "@/lib/creation";
 import { conditionByName } from "@/lib/conditions";
 import {
@@ -8,7 +9,6 @@ import {
   agentDefense,
   skillAttributes,
   skillBonus,
-  effectiveAttributes,
   type Agent,
   type Resource,
 } from "@/lib/rules";
@@ -18,6 +18,7 @@ import type { InfectionStatus } from "@/lib/share";
 
 export default function CharacterOverview({
   agent,
+  fear = 0,
   maximums,
   busy,
   onAttribute,
@@ -29,6 +30,7 @@ export default function CharacterOverview({
   onInfectionAdjust,
   reputation,
 }: {
+  fear?: number;
   agent: Agent;
   maximums: Record<Resource, number>;
   busy: boolean;
@@ -42,7 +44,7 @@ export default function CharacterOverview({
   reputation?: React.ReactNode;
 }) {
   const [portraitExpanded, setPortraitExpanded] = useState(false);
-  const effective = effectiveAttributes(agent);
+  const effective = fearAttributes(agent, fear);
   const skills = Object.entries(skillAttributes).sort(([left], [right]) => {
       const trained =
         skillBonus(agent, right).total - skillBonus(agent, left).total;

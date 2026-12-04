@@ -17,7 +17,7 @@ export function creaturePowers(threat: Threat): CreaturePower[] {
     statBlock = false,
     afterStats = false;
   function end() {
-    if (current && current.text.trim())
+    if (current && (current.text.trim() || current.timing === "Presença"))
       result.push({ ...current, text: current.text.trim() });
     current = undefined;
   }
@@ -36,14 +36,18 @@ export function creaturePowers(threat: Threat): CreaturePower[] {
         current = { name: action[2], timing: action[1], text: "" };
       continue;
     }
-    if (/^PRESENÇA PERTURBADORA\b/u.test(line)) {
+    if (/^PRESENÇA PERTURBADORA\b/iu.test(line)) {
       end();
       statBlock = true;
       current = {
         name: "Presença perturbadora",
         timing: "Presença",
-        text: line.slice(20).trim(),
+        text: line.replace(/^Presença Perturbadora/iu, "").trim(),
       };
+      continue;
+    }
+    if (current?.timing === "Presença" && /^Vontade\s*[:(]?\s*DT/iu.test(line)) {
+      current.text += " " + line.split(/\s{2,}SENTIDOS\b/u)[0];
       continue;
     }
     if (statHeader.test(line) && !/^VULNERABILIDADE A /u.test(line)) {

@@ -62,6 +62,7 @@ export type Budget = {
   ended: boolean;
 };
 export type CombatEffect = {
+  fear?: import("./fear").FearExposure;
   power?: AppliedPower;
   id: string;
   sourceId: string;
@@ -76,6 +77,7 @@ export type CombatEffect = {
 };
 export type CombatEvent = {
   manifestation?: { element: string; catalogId: string; trap?: boolean };
+  presenceResponse?: string;
   resistanceOf?: string;
   ritualCheck?: {
     name: string;
@@ -129,6 +131,8 @@ export type CombatCommand = {
     | "delay"
     | "damage"
     | "creaturePower"
+    | "presence"
+    | "presenceSave"
     | "creatureRoll"
     | "ritualSave";
   afterId?: string;

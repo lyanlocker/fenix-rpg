@@ -16,6 +16,7 @@ test("a ficha dos dois chefes oferece poderes, gatilhos, dados e as resistência
       t.name.startsWith(name),
     )!;
     const powers = creaturePowers(creature);
+    assert.equal(powers.find(p => p.timing === "Presença")?.text.match(/DT\s*(\d+)/i)?.[1],name === "Nian" ? "28" : "30");
     const found = powers.find((p) => p.name.startsWith(ability))!;
     assert.ok(found);
     assert.match(found.text, /Vontade DT 28/);
