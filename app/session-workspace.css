@@ -554,16 +554,44 @@
   }
 }
 
-.weapon-picker,.creature-console details,.ritual-resistance{padding:1rem;border:1px solid #665340;border-radius:8px;background:#1c1b1b}
-.weapon-picker,.creature-console details[open],.ritual-resistance,.creature-dice{display:grid;gap:.7rem}
-.creature-console:empty{display:none}
-.creature-console:has(>*){margin:.8rem 0}
-.creature-console summary,.gift-reactions summary,.arena-active-effects summary{cursor:pointer;font-weight:650}
-.ritual-resistance{margin:.6rem 0;border-left:3px solid #d7c49e}
-.combat-manifestation{position:fixed;inset:auto 0 7vh;margin:0 auto;width:fit-content;max-width:min(92vw,38rem);z-index:10000;pointer-events:none;overflow:hidden;background:#131216f5;border:1px solid var(--cast-color);border-radius:12px;box-shadow:0 0 30px color-mix(in srgb,var(--cast-color) 40%,transparent);color:var(--cast-color);padding:.7rem 1rem;font-family:inherit}
-.combat-manifestation:popover-open{display:flex;align-items:center;gap:1rem}
-.combat-manifestation img{max-width:32vw;object-fit:contain;border-radius:5px}
-.combat-manifestation .cast-symbol{width:clamp(44px,10vw,80px);height:auto;filter:drop-shadow(0 0 5px var(--cast-color))}
-.combat-manifestation strong,.combat-manifestation small{display:block}
-.combat-manifestation strong{color:#fff;font-size:clamp(1.1rem,3vw,1.7rem)}
-@media(prefers-reduced-motion:no-preference){.combat-manifestation[data-reduced="false"]:popover-open{animation:cast-appear .35s ease-out}@keyframes cast-appear{from{opacity:0;transform:translateY(.7rem)}to{opacity:1;transform:none}}}
+/* Master workspace */
+.gm-combat-jump{display:inline-flex;align-items:center;margin-bottom:.8rem;color:#f0d2a6;font-weight:650}
+#combate-da-campanha{scroll-margin-top:5rem}
+.weapon-picker,.ritual-resistance{padding:1rem;border:1px solid #665340;border-radius:8px;background:#1c1b1b;display:grid;gap:.7rem}
+.gift-reactions summary,.arena-active-effects summary{cursor:pointer;font-weight:650}
+.creature-console{margin:1rem 0;padding:clamp(.85rem,2vw,1.5rem);background:linear-gradient(115deg,#202934,#151c24);color:#e7ebee;border:1px solid #4e5d68;border-radius:12px;min-width:0}
+.creature-console-title,.creature-ident{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.7rem}
+.creature-console-title{padding-bottom:.85rem;border-bottom:1px solid #40505d}
+.creature-console-title h3{margin:0;font:500 clamp(1.4rem,3vw,1.9rem)/1.2 Georgia,serif}
+.creature-console-title small,.creature-ident span,.creature-command-list small,.creature-feedback small{display:block;color:#b7c5d0;font-size:.82rem}
+.creature-ident{margin:.8rem 0}.creature-ident strong{font-size:1.2rem;color:#f3d4a7}
+.creature-console label,.creature-sheet-actions label{display:grid;gap:.28rem;font-size:.87rem;min-width:0}
+.creature-console select,.creature-sheet-actions select,.creature-sheet-actions input{min-width:0;max-width:100%}
+.creature-tabs,.creature-command-list article>div,.creature-checks section>div{display:flex;flex-wrap:wrap;gap:.4rem}
+.creature-tabs{border-bottom:1px solid #46515b;padding:.25rem 0 .65rem;margin-bottom:.75rem}
+.creature-tabs button,.creature-checks button{display:inline-flex;align-items:center;gap:.45rem}
+.creature-tabs [aria-pressed=true]{background:#f0d2a6;color:#251d16;border-color:#f0d2a6}
+.creature-target{max-width:24rem;margin-bottom:.7rem}
+.creature-command-list article,.creature-free,.creature-command-list form,.creature-checks section{padding:.75rem 0;border-top:1px solid #36424d}
+.creature-command-list article>strong,.creature-command-list article>details{display:block;margin-bottom:.55rem}
+.creature-command-list summary,.ritual-resistance summary{cursor:pointer;color:#d5b58f}
+.creature-command-list summary svg{vertical-align:middle;margin-right:.25rem}
+.creature-command-list p{max-width:78ch;line-height:1.5;margin:.6rem 0}
+.creature-checks h5,.gm-pending h4{margin:.15rem 0 .6rem;font-size:1rem}
+.creature-free,.creature-command-list form{display:flex;flex-wrap:wrap;align-items:end;gap:.6rem}
+.creature-feedback{display:grid;gap:.3rem;margin:.7rem 0 0;border-left:3px solid #9cc9cd;padding:.6rem .85rem;background:#102429}
+.gm-pending{margin:.8rem 0;padding:.85rem;border:1px solid #ac8153;border-radius:.55rem;background:#28231f}
+.ritual-resistance{margin:.55rem 0}.ritual-resistance button{justify-self:start}
+.creature-sheet-actions button:focus-visible,.creature-console summary:focus-visible{outline:2px solid #f2c58a;outline-offset:3px}
+@media(max-width:600px){.creature-console-title label,.creature-target{width:100%}.creature-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.creature-tabs button{justify-content:center}.creature-free label{width:100%}}
+/* The native top layer puts the manifestation above the open combat dialog. */
+.combat-manifestation{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;pointer-events:none;box-sizing:border-box;color:var(--cast-color);background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--cast-color) 14%,#0d0c12),#07070bf5 75%);isolation:isolate}
+.combat-manifestation:popover-open{display:grid;place-content:center;justify-items:center;gap:clamp(.8rem,3vh,2rem)}
+.combat-manifestation .cast-symbol{width:min(78vw,64dvh,52rem);height:min(78vw,64dvh,52rem);position:relative;z-index:1;filter:drop-shadow(0 0 16px currentColor)}
+.cast-glyph{background:var(--cast-color);mask-size:contain;mask-position:center;mask-repeat:no-repeat}
+.cast-figure{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.28;z-index:-1;mask-image:linear-gradient(to bottom,transparent,black 20%,black 75%,transparent)}
+.cast-caption{text-align:center;text-shadow:0 2px 6px #06060a;max-width:94vw}
+.cast-caption small,.cast-caption strong{display:block}
+.cast-caption small{font-weight:600;letter-spacing:.08em}
+.cast-caption strong{margin:.35rem 0;color:#fff;font:500 clamp(1.8rem,5vw,4rem)/1.05 Georgia,serif}
+@media(prefers-reduced-motion:no-preference){.combat-manifestation[data-reduced="false"]:popover-open{animation:cast-curtain 4.8s ease both}.combat-manifestation[data-reduced="false"] .cast-symbol{animation:cast-emerge .65s ease-out both}@keyframes cast-curtain{0%,100%{opacity:0}9%,89%{opacity:1}}@keyframes cast-emerge{from{opacity:.2;transform:scale(.85)}to{opacity:1;transform:scale(1)}}}

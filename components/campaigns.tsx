@@ -349,6 +349,7 @@ export default function Campaigns() {
           <section className="panel">
             <h2>{c.name}</h2>
             <p className="prose">{c.description}</p>
+            <a className="gm-combat-jump" href="#combate-da-campanha">Abrir painel de combate ↓</a>
             <ActMaster key={c.id} id={c.id} />
             <button onClick={() => setEdit(c)}>Editar campanha</button>
             <button

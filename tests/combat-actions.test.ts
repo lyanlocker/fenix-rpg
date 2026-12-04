@@ -1179,3 +1179,74 @@ test("rolagem de criatura oculta preserva sigilo e é exclusiva do mestre", () =
   assert.equal(event.secret, true);
   assert.equal(event.rolls[0].total, 7);
 });
+
+test("o mestre usa poder e rola resistência da criatura mesmo no turno de outro participante", () => {
+  const { c, pa, pb } = setup();
+  delete pb.agentId;
+  pb.hidden = true;
+  const power: CombatCommand = {
+    kind: "creaturePower",
+    note: "Rugido das Montanhas",
+    targetIds: [pa.id],
+  };
+  assert.throws(() => apply(c, power, () => 1, pb.id));
+  c.role = "master";
+  c.encounter.active = false;
+  const event = apply(c, power, () => 1, pb.id).event;
+  assert.equal(event.secret, true);
+  assert.deepEqual(event.targetIds, [pa.id]);
+  assert.equal(event.rolls.length, 0);
+  assert.match(event.text, /Rugido das Montanhas/);
+  const test = apply(
+    c,
+    { kind: "creatureRoll", note: "Reflexos", attackDice: "4d20+20" },
+    () => 6,
+    pb.id,
+  ).event;
+  assert.equal(test.rolls[0].total, 26);
+  assert.equal(test.rolls[0].dice.length, 4);
+});
+test("dano de criatura só é aplicado ao alvo após confirmação e rolagens de bônus não geram pendência", () => {
+  const { c, a, pa, pb } = setup();
+  delete pb.agentId;
+  c.role = "master";
+  const cmd: CombatCommand = {
+    kind: "creatureRoll",
+    note: "Garras",
+    damageDice: "2d6",
+    targetIds: [pa.id],
+  };
+  const old = a.resources.pv;
+  assert.equal(apply(c, cmd, () => 2, pb.id).event.pending, undefined);
+  const ev = apply(c, { ...cmd, applyDamage: true }, () => 2, pb.id).event;
+  assert.equal(a.resources.pv, old);
+  assert.equal(ev.proposedDamage, 4);
+  apply(c, { kind: "resolve", eventId: ev.id, amount: 3 }, () => 2, pb.id);
+  assert.equal(a.resources.pv, old - 3);
+});
+test("resistência de poder de criatura fica vinculada ao alvo escolhido", () => {
+  const { c, pa, pb } = setup();
+  delete pb.agentId;
+  c.role = "master";
+  const power = apply(
+    c,
+    {
+      kind: "creaturePower",
+      note: "Rugido das Montanhas",
+      targetIds: [pa.id],
+      resistance: { save: "Vontade", dc: 28 },
+    },
+    () => 2,
+    pb.id,
+  ).event;
+  const save: CombatCommand = {
+    kind: "ritualSave",
+    eventId: power.id,
+    attackDice: "2d20+10",
+  };
+  assert.throws(() => apply(c, save, () => 18, pb.id), /Alvo indisponível/);
+  const result = apply(c, save, () => 18, pa.id).event;
+  assert.match(result.text, /Vontade 28 contra DT 28: sucesso/);
+  assert.equal(result.resistanceOf, power.id);
+  assert.throws(() => apply(c, save, () => 1, pa.id), /já resolvido/);
+});

@@ -105,7 +105,7 @@ export default function PlayerCombat({
               return;
             }
             const c = cache.current[p.id];
-            if (c?.version === p.portraitVersion) {
+            if (c && c.version === (p.portraitVersion || "")) {
               next[p.id] = c.src;
               return;
             }

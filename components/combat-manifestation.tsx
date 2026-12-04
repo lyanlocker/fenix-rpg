@@ -63,10 +63,7 @@ export default function CombatManifestation({
     if (!active) return;
     const el = panel.current;
     if (el?.isConnected) el.showPopover?.();
-    const timer = setTimeout(
-      () => setQueue((q) => q.slice(1)),
-      reduced ? 2200 : 3000,
-    );
+    const timer = setTimeout(() => setQueue((q) => q.slice(1)), 4800);
     return () => {
       clearTimeout(timer);
       if (el?.isConnected) el.hidePopover?.();
@@ -91,25 +88,27 @@ export default function CombatManifestation({
       {cue.trap && (
         <Image
           unoptimized
-          width={250}
-          height={188}
+          className="cast-figure"
+          width={640}
+          height={480}
           src="/art/dama-de-ossos.webp"
           alt="Estátua feminina com uma prisão de costelas abertas"
         />
       )}
       {art ? (
-        <Image
-          unoptimized
-          width={80}
-          height={80}
-          className="cast-symbol"
-          src={art.thumbnail}
-          alt="Símbolo do ritual"
+        <span
+          role="img"
+          aria-label="Símbolo do ritual"
+          className="cast-symbol cast-glyph"
+          style={{
+            maskImage: `url("${art.src}")`,
+            WebkitMaskImage: `url("${art.src}")`,
+          }}
         />
       ) : (
         <Seal name={cue.catalogId || active.label} />
       )}
-      <div>
+      <div className="cast-caption">
         <small>
           {cue.element} · {active.actor}
         </small>

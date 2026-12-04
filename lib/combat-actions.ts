@@ -76,7 +76,13 @@ export type CombatEffect = {
 };
 export type CombatEvent = {
   manifestation?: { element: string; catalogId: string; trap?: boolean };
-  ritualCheck?: { name: string; dc: number; tested: string[] };
+  resistanceOf?: string;
+  ritualCheck?: {
+    name: string;
+    dc: number;
+    tested: string[];
+    save?: "Fortitude" | "Reflexos" | "Vontade";
+  };
   sourceItemId?: string;
   itemKind?: Item["kind"];
   action?: ActionCost;
@@ -122,11 +128,14 @@ export type CombatCommand = {
     | "resolve"
     | "delay"
     | "damage"
+    | "creaturePower"
     | "creatureRoll"
     | "ritualSave";
   afterId?: string;
   attackDice?: string;
   attackMode?: AttackMode;
+  resistance?: { save: "Fortitude" | "Reflexos" | "Vontade"; dc: number };
+  applyDamage?: boolean;
   damageDice?: string;
   skipDamage?: boolean;
   optionId?: string;
