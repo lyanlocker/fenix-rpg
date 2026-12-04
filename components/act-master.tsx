@@ -1,4 +1,5 @@
 "use client";
+import CombatManifestation from "./combat-manifestation";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { rpc } from "@/lib/share";
@@ -224,6 +225,7 @@ export default function ActMaster({ id }: { id: string }) {
                 : "Ponto de crise";
   return (
     <section className="act-master">
+      <CombatManifestation events={board.sceneCasts || []} />
       <h2>Central do Ato II</h2>
       <nav aria-label="Abas do ato">
         {["Reputação", "Cidade", "Manifestação", "Histórico"].map((v) => (

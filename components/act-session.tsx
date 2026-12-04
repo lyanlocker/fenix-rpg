@@ -1,4 +1,5 @@
 "use client";
+import CombatManifestation from "./combat-manifestation";
 import {
   createContext,
   useContext,
@@ -37,6 +38,7 @@ export function ActSession({
   children: ReactNode;
 }) {
   const [board, setBoard] = useState<Board | null>(null),
+    [casts, setCasts] = useState<NonNullable<Board["sceneCasts"]>>([]),
     [sync, setSync] = useState(""),
     [error, setError] = useState(""),
     [effect, setEffect] = useState<Delivery | null>(null),
@@ -64,6 +66,7 @@ export function ActSession({
         setSync(new Date().toLocaleTimeString("pt-BR"));
         setError("");
         enrolled = !!value;
+        setCasts(value?.sceneCasts || []);
         if (!value) {
           setBoard(null);
           setTheme(0);
@@ -130,6 +133,7 @@ export function ActSession({
       value={{ board, sync, error, refresh: () => refresh.current() }}
     >
       {children}
+      <CombatManifestation events={casts} />
       {present && (effect || theme > 0) && (
         <Overlay
           effect={effect}

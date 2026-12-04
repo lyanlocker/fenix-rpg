@@ -6,6 +6,8 @@ import { useState } from "react";
 import { Swords, SlidersHorizontal } from "lucide-react";
 import { useGame } from "./game-shell";
 import { Modal } from "./ui";
+import CreatureConsole from "./creature-console";
+import CombatManifestation from "./combat-manifestation";
 import CombatArena, { CombatEvents, type ArenaView } from "./combat-arena";
 import {
   combatFace,
@@ -36,9 +38,7 @@ export default function MasterCombatRoom({
     [error, setError] = useState("");
   if (encounter.participants.some((p) => p.face === "alternate")) return null;
   const current = encounter.participants[encounter.turn];
-  const participant = current?.agentId
-    ? current
-    : encounter.participants.find((p) => p.agentId);
+  const participant = current?.agentId ? current : undefined;
   const stored = agents.find((a) => a.id === participant?.agentId);
   const agent =
     stored && participant ? combatFace(stored, participant) : undefined;
@@ -87,6 +87,7 @@ export default function MasterCombatRoom({
   }
   return (
     <section className="master-arena-controls">
+      <CombatManifestation events={view.events} />
       <div className="combat-toolbar">
         <button disabled={!encounter.started} onClick={() => setOpen(true)}>
           <Swords size={17} /> Sala interativa
@@ -132,29 +133,24 @@ export default function MasterCombatRoom({
           className="arena-modal"
           onClose={() => setOpen(false)}
         >
-          {!current?.agentId && (
-            <p className="hint">
-              Turno de ameaça: use os ataques e o botão Próximo turno nos
-              controles da campanha.
-            </p>
-          )}
           <CombatArena
             key={participant?.id}
             combat={view}
             agent={agent}
             master
+            masterConsole={
+              <CreatureConsole
+                encounter={encounter}
+                agents={agents}
+                busy={busy}
+                act={act}
+              />
+            }
+            resolve={act}
             busy={busy}
             error={error}
             onCommand={(c) => void act(c)}
           />
-          <details>
-            <summary>Resolver ações pendentes</summary>
-            <CombatEvents
-              events={view.events}
-              disabled={busy}
-              resolve={(c, id) => void act(c, id)}
-            />
-          </details>
         </Modal>
       )}
       {rules && (

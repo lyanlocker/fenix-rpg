@@ -108,3 +108,16 @@ export function giftUses(item: Item) {
     ? Math.max(0, Math.min(3, item.usesRemaining ?? 3))
     : undefined;
 }
+
+const sceneUses: Record<string, string> = {
+  "jianghu-carimbo-esquecimento":
+    "Você ou um aliado voluntário em alcance curto deixa de ser reconhecido pelos inimigos por um minuto. Uma ação ofensiva encerra o efeito.",
+  "jianghu-ultima-palavra":
+    "Faça uma pergunta factual em alcance curto. O mestre testa Vontade. Na falha, a pessoa responde segundo o que sabe.",
+  "jianghu-dado-destino":
+    "Use depois que você ou um aliado em alcance curto falhar em um teste. O dado decide o efeito.",
+};
+export function giftSceneUse(item: Item) {
+  const gift = giftDefinition(item);
+  return gift && sceneUses[gift.id];
+}

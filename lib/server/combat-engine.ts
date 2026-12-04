@@ -1,4 +1,6 @@
-import {ritualAttribute} from "../sheet-passives";
+import { ritualTableRule } from "../ritual-table";
+import { catalogElement } from "../catalog-elements";
+import { ritualAttribute } from "../sheet-passives";
 import { combatRuleName, combatSkillAttribute } from "../combat-metadata";
 import { giftDefinition, giftUses } from "../jianghu-gifts";
 import { resolvePower, modifierLabel, powerAmount } from "../power-rules";
@@ -248,7 +250,101 @@ export function executeCombatCommand(
       (i) =>
         i.id === command.optionId && giftDefinition(i)?.execution === "Reação",
     );
-  if (command.kind === "resolve") {
+  if (command.kind === "creatureRoll" || command.kind === "ritualSave") {
+    if (context.role !== "master" || !e.active)
+      fail("Somente o mestre pode rolar aqui durante um combate ativo.");
+    const testRoll = () =>
+      safeDice(() =>
+        rollAttackDice(
+          command.attackDice || "",
+          command.attackMode || "highest",
+          roll,
+        ),
+      );
+    if (command.kind === "creatureRoll") {
+      if (p.agentId) fail("Escolha uma criatura.");
+      event.label = command.note || "Teste de criatura";
+      const result = command.damageDice
+        ? safeDice(() => rollDamageDice(command.damageDice!, roll))
+        : testRoll();
+      addRoll(event.label, result);
+      event.text = p.name + " · " + event.label + ": " + result.total + ".";
+    } else {
+      const source = ledger.events.find(
+        (ev) => ev.id === command.eventId && ev.pending && !ev.resolved,
+      );
+      const request = source?.ritualCheck,
+        rule = request && ritualTableRule(request.name);
+      if (!source || !request || !rule?.save)
+        fail("Teste indisponível ou já resolvido.");
+      if (
+        (!rule.trap && !source.targetIds.includes(p.id)) ||
+        request.tested.includes(p.id)
+      )
+        fail("Alvo indisponível para este teste.");
+      const result = addRoll(rule.save, testRoll()),
+        pass = result.total >= request.dc;
+      event.label = source.label;
+      event.secret ||= source.secret;
+      event.targetIds = [p.id];
+      event.text =
+        p.name +
+        " · " +
+        rule.save +
+        " " +
+        result.total +
+        " contra DT " +
+        request.dc +
+        (pass ? ": sucesso." : ": falha.");
+      if (rule.trap) {
+        event.manifestation = source.manifestation;
+        event.text += pass
+          ? " Escapou da Dama de Ossos. Sem dano."
+          : " Preso na Dama de Ossos. Não vê o exterior.";
+      } else if (pass && rule.success === "anula")
+        event.text += " Efeito anulado.";
+      const conditions = pass ? rule.onPass : rule.onFail;
+      if (conditions?.length) {
+        p.conditions = [
+          ...new Set([
+            ...p.conditions
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean),
+            ...conditions,
+          ]),
+        ].join(", ");
+        if (face) {
+          face.conditions = [...new Set([...face.conditions, ...conditions])];
+          saveFace(p, face);
+        }
+        event.text += " Condições: " + conditions.join(", ") + ".";
+      }
+      if (rule.damage && !(pass && rule.success === "anula")) {
+        let damage = 0;
+        for (const [type, formula] of rule.damage)
+          damage += addRoll(
+            type,
+            safeDice(() => rollDamageDice(formula, roll)),
+          ).total;
+        event.pending = "damage";
+        event.proposedDamage =
+          pass && rule.success === "metade" ? Math.floor(damage / 2) : damage;
+        event.text +=
+          " Dano proposto: " +
+          event.proposedDamage +
+          ". Confirme após resistências.";
+      }
+      request.tested.push(p.id);
+      source.resolved =
+        !!rule.trap ||
+        source.targetIds.every(
+          (id) =>
+            request.tested.includes(id) ||
+            !e.participants.some((t) => t.id === id),
+        );
+    }
+  } else if (command.kind === "resolve") {
     if (context.role !== "master")
       fail("Somente o mestre pode resolver esta ação.");
     const pending = ledger.events.find(
@@ -888,6 +984,21 @@ export function executeCombatCommand(
           event.text = `${option.name}${targets.length ? ` → ${targets.map((t) => t.name).join(", ")}` : ""}.`;
           if (command.followUpHitId)
             event.text += ` Segurar o Gatilho: acerto anterior confirmado, custo de ${cost} ${face.determination ? "PD" : "PE"}.`;
+          const tableRule =
+            ritual && !option.rule
+              ? ritualTableRule(combatRuleName(option.item!))
+              : undefined;
+          if (
+            option.item &&
+            (ritual ||
+              (option.item.kind === "Poder" && face.className === "Ocultista"))
+          ) {
+            event.manifestation = {
+              element: catalogElement(option.item) || "Paranormal",
+              catalogId: option.item.catalogId || option.item.id,
+              ...(tableRule?.trap ? { trap: true } : {}),
+            };
+          }
           if (ritual) {
             const attribute = ritualAttribute(face);
             const dc =
@@ -898,8 +1009,20 @@ export function executeCombatCommand(
                   ? 20
                   : Math.max(1, Math.floor(face.nex / 5))) +
               effectiveAttributes(face)[attribute] +
-              fixedBonus(contributions, "attribute", face, option.item, attribute) +
+              fixedBonus(
+                contributions,
+                "attribute",
+                face,
+                option.item,
+                attribute,
+              ) +
               fixedBonus(contributions, "ritualDC", face, option.item);
+            if (tableRule?.save)
+              event.ritualCheck = {
+                name: combatRuleName(option.item!),
+                dc,
+                tested: [],
+              };
             event.text += ` DT do ritual: ${dc}. Custo: ${cost} ${face.determination ? "PD" : "PE"}${ritualDiscount ? ` (ajuste de ${ritualDiscount})` : ""}.`;
           }
           if (
@@ -1554,6 +1677,7 @@ export function executeCombatCommand(
             event.text +=
               " Ação e custo registrados; efeito aguardando resolução do mestre.";
           }
+          if (tableRule) event.text += " " + tableRule.guide;
           if (command.note) event.text += ` ${command.note}`;
         }
       }

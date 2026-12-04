@@ -89,7 +89,7 @@ CREATE OR REPLACE FUNCTION fenix_private.act_board(cid uuid, known text)
  STABLE
  SET search_path TO ''
 AS $function$
-declare ver text; members jsonb; average numeric;
+declare ver text; members jsonb; average numeric; public_casts jsonb;
 begin
   select md5(coalesce(string_agg(concat_ws('/',agent_id,updated_at,reputation,position),',' order by position,agent_id),'empty')),avg(reputation)
   into ver,average from fenix_private.act_members where campaign_id=cid;
@@ -97,8 +97,28 @@ begin
     select coalesce(jsonb_agg(jsonb_build_object('id',agent_id,'name',name,'portrait',portrait,'value',reputation) order by position,agent_id),'[]')
     into members from fenix_private.act_members where campaign_id=cid;
   end if;
+  -- Campaign observers receive only the public cue, including when they sit out initiative.
+  with room as (
+    select encounter from public.fenix_combat_rooms where campaign_id=cid and encounter->>'started'='true'
+  ), visible as (
+    select coalesce(jsonb_agg(person->'id'),'[]') as ids from room,
+      lateral jsonb_array_elements(room.encounter->'participants') person
+    where coalesce(person->>'hidden','false')='false'
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('id',ev->'id','createdAt',ev->'createdAt',
+    'actor',ev->'actor','label',ev->'label','manifestation',ev->'manifestation') order by n),'[]')
+    into public_casts from room cross join visible,
+    lateral jsonb_array_elements(room.encounter#>'{combat,events}') with ordinality events(ev,n)
+    where ev ? 'manifestation' and coalesce(ev->>'secret','false')='false'
+    and ev->>'createdAt'>=to_char((statement_timestamp()-interval '30 seconds') at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+    and visible.ids ? (ev->>'actorId') and coalesce(ev->'targetIds','[]') <@ visible.ids;
   return jsonb_build_object('version',ver,'average',average,'members',members,
-    'title',(select title from fenix_private.act_two where campaign_id=cid));
+    'title',(select title from fenix_private.act_two where campaign_id=cid),
+    'sceneCasts',coalesce((select jsonb_agg(jsonb_build_object(
+      'id',id,'createdAt',at,'actor',detail->>'actor','label',detail->>'label',
+      'manifestation',detail->'manifestation') order by at,id)
+      from fenix_private.act_log where campaign_id=cid and kind='manifestacao'
+      and at >= statement_timestamp()-interval '30 seconds'),'[]'::jsonb) || public_casts);
 end $function$;
 
 CREATE OR REPLACE FUNCTION fenix_private.act_send(cid uuid, aid uuid, eid uuid, settings jsonb)
@@ -243,6 +263,9 @@ begin
   if exists(select 1 from fenix_private.act_log where campaign_id=cid and id=event_id and kind='presente' and actor=sheet.id::text) then return true; end if;
   select value,(ordinality-1)::int into strict entry,idx from jsonb_array_elements(sheet.data->'inventory') with ordinality where value->>'id'=item_id;
   gid:=coalesce(nullif(entry->>'catalogId',''),entry->>'id');
+  if gid in ('jianghu-contador-eternidade','jianghu-luva-divida-carmesim','jianghu-chave-entreposto') then
+    raise exception 'Use este presente na sala de combate';
+  end if;
   cost:=case gid when 'jianghu-carimbo-esquecimento' then 4 when 'jianghu-contador-eternidade' then 5 when 'jianghu-luva-divida-carmesim' then 4 when 'jianghu-chave-entreposto' then 5 when 'jianghu-ultima-palavra' then 4 when 'jianghu-dado-destino' then 3 end;
   resource:=case when coalesce((sheet.data->>'determination')::boolean,false) then 'pd' else 'pe' end;
   balance:=(sheet.data#>>array['resources',resource])::int;
@@ -252,6 +275,48 @@ begin
   perform fenix_private.assert_combat_sheet_edit(sheet.id,sheet.data,next_sheet);
   update public.fenix_shared_agents set updated_at=clock_timestamp(),data=next_sheet where id=sheet.id;
   perform fenix_private.act_confirm_gift(sheet.id,event_id,gid);
+  return true;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.fenix_scene_cast(requested_agent_id uuid, share_token text, item_id text, event_id uuid)
+ RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
+AS $function$
+declare
+  sheet public.fenix_shared_agents%rowtype; cid uuid; entry jsonb; resource text; cost int; balance int;
+  after_cast jsonb; cue jsonb; previous record;
+begin
+  select * into sheet from public.fenix_shared_agents where id=requested_agent_id
+    and encode(extensions.digest(share_token,'sha256'),'hex') in (master_token_hash,player_token_hash) for update;
+  if not found then raise exception 'Sem acesso'; end if;
+  select campaign_id into cid from fenix_private.act_members where agent_id=sheet.id;
+  if not found then return false; end if;
+  select kind,actor,detail into previous from fenix_private.act_log where campaign_id=cid and id=event_id;
+  if found then
+    if previous.kind='manifestacao' and previous.actor=sheet.id::text and previous.detail->>'itemId'=item_id then return true; end if;
+    raise exception 'Identificador de uso já registrado';
+  end if;
+  select value into entry from jsonb_array_elements(sheet.data->'inventory') where value->>'id'=item_id;
+  if entry is null or coalesce((entry->>'quantity')::int,1)<1 or not coalesce(
+    entry->>'kind'='Ritual' or (entry->>'kind'='Poder' and sheet.data->>'className'='Ocultista'),false)
+    then raise exception 'Escolha um ritual ou uma habilidade da ficha'; end if;
+  if exists(select 1 from public.fenix_combat_members m join public.fenix_combat_rooms r using(campaign_id)
+    where m.agent_id=sheet.id and (r.encounter->>'started')::boolean and exists(
+      select 1 from jsonb_array_elements(r.encounter->'participants') v where v->>'agentId'=sheet.id::text))
+    then raise exception 'Use a sala durante o combate'; end if;
+  cost:=greatest(0,coalesce((entry->>'cost')::int,0));
+  resource:=case when coalesce((sheet.data->>'determination')::boolean,false) then 'pd' else 'pe' end;
+  balance:=(sheet.data#>>array['resources',resource])::int;
+  if balance is null or balance<cost then raise exception 'Recurso insuficiente'; end if;
+  if cost>0 then
+    after_cast:=jsonb_set(sheet.data,array['resources',resource],to_jsonb(balance-cost));
+    perform fenix_private.assert_combat_sheet_edit(sheet.id,sheet.data,after_cast);
+    update public.fenix_shared_agents set data=after_cast,updated_at=clock_timestamp() where id=sheet.id;
+  end if;
+  cue:=jsonb_build_object('element',coalesce(nullif(entry->>'element',''),'Paranormal'),
+    'catalogId',coalesce(nullif(entry->>'catalogId',''),item_id),
+    'trap',coalesce(entry->>'catalogId' in ('book-56874c52df64df53','book-ee9e83ae9afc01a5') or lower(entry->>'name')='dama de ossos',false));
+  insert into fenix_private.act_log(campaign_id,id,kind,actor,detail) values(cid,event_id,'manifestacao',sheet.id::text,
+    jsonb_build_object('actor',sheet.data->>'name','label',entry->>'name','itemId',item_id,'manifestation',cue));
   return true;
 end $function$;
 
@@ -403,3 +468,6 @@ grant execute on function public.fenix_act_master(uuid,text,text,jsonb) to fenix
 revoke all on function public.fenix_act_use_gift(uuid,text,text,uuid) from public;
 
 grant execute on function public.fenix_act_use_gift(uuid,text,text,uuid) to fenix_production_runtime;
+
+revoke all on function public.fenix_scene_cast(uuid,text,text,uuid) from public;
+grant execute on function public.fenix_scene_cast(uuid,text,text,uuid) to fenix_production_runtime;

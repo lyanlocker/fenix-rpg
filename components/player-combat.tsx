@@ -5,6 +5,7 @@ import { useAct } from "./act-session";
 import { giftDefinition } from "@/lib/jianghu-gifts";
 import { useGame } from "./game-shell";
 import { Modal } from "./ui";
+import CombatManifestation from "./combat-manifestation";
 import CombatArena from "./combat-arena";
 import {
   createPlayerCombatSync,
@@ -198,6 +199,7 @@ export default function PlayerCombat({
     );
   return (
     <>
+      <CombatManifestation events={combat.events || []} />
       <aside className="arena-invitation" aria-live="polite">
         <Swords size={22} />
         <div>
