@@ -42,6 +42,7 @@ const publicCalls: Readonly<Record<string, Specification>> = {
     ["operation", "text", true],
     ["command", "jsonb", true],
   ],
+  fenix_scene_cast: [...sheetKey, ["item_id", "text"], ["event_id", "uuid"]],
   fenix_act_use_gift: [...sheetKey, ["item_id", "text"], ["event_id", "uuid"]],
   fenix_publish_agent: [
     ["agent_data", "jsonb"],

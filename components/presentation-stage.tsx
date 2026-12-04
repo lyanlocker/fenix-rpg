@@ -1,4 +1,5 @@
 "use client";
+import CombatManifestation from "./combat-manifestation";
 import { useEffect, useState } from "react";
 import { Flame, Maximize, UserRound, Dices } from "lucide-react";
 import Image from "next/image";
@@ -79,6 +80,7 @@ export default function PresentationStage() {
   const spotlight = frame?.participants.find((p) => p.id === frame.spotlightId);
   return (
     <main className="presentation-stage">
+      <CombatManifestation events={frame?.manifestations || []} />
       <header>
         <span>
           <Flame size={27} /> FÊNIX <small>2.3 / MESA AO VIVO</small>

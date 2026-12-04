@@ -6,6 +6,7 @@ import type { ThreatArtwork } from "./threat-art";
 
 /** Explicit projection: never pass a workspace, sheet, encounter or credential to the audience. */
 export type PresentationFrame = {
+  manifestations?: import("./act-two").ManifestationEvent[];
   campaign: string;
   active: boolean;
   round: number;
@@ -52,7 +53,27 @@ export function presentationFrame(
       r.created_at >= since &&
       !hiddenNames.has(r.agentName),
   );
+  const visibleIds = new Set(
+    encounter.participants.filter((p) => !p.hidden).map((p) => p.id),
+  );
+  const cues = (encounter.combat?.events || [])
+    .filter(
+      (ev) =>
+        ev.manifestation &&
+        !ev.secret &&
+        ev.createdAt >= since &&
+        visibleIds.has(ev.actorId) &&
+        ev.targetIds.every((id) => visibleIds.has(id)),
+    )
+    .map(({ id, createdAt, actor, label, manifestation }) => ({
+      id,
+      createdAt,
+      actor,
+      label,
+      manifestation,
+    }));
   return {
+    ...(cues.length ? { manifestations: cues } : {}),
     campaign,
     active: encounter.active,
     round: encounter.round,

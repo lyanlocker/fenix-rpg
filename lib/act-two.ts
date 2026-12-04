@@ -4,7 +4,12 @@ export type Member = {
   value: number;
   portrait: string | null;
 };
+export type ManifestationEvent = Pick<
+  import("./combat-actions").CombatEvent,
+  "id" | "actor" | "label" | "createdAt" | "manifestation"
+>;
 export type Board = {
+  sceneCasts?: ManifestationEvent[];
   title: string;
   version: string;
   members: Member[];

@@ -1,3 +1,4 @@
+import { ritualTableRule } from "./ritual-table";
 import { sheetInventory } from "./books";
 import { learned, protectionType } from "./sheet-passives";
 import {
@@ -74,6 +75,8 @@ export type CombatEffect = {
   upkeepKey?: string;
 };
 export type CombatEvent = {
+  manifestation?: { element: string; catalogId: string; trap?: boolean };
+  ritualCheck?: { name: string; dc: number; tested: string[] };
   sourceItemId?: string;
   itemKind?: Item["kind"];
   action?: ActionCost;
@@ -118,7 +121,9 @@ export type CombatCommand = {
     | "stopEffect"
     | "resolve"
     | "delay"
-    | "damage";
+    | "damage"
+    | "creatureRoll"
+    | "ritualSave";
   afterId?: string;
   attackDice?: string;
   attackMode?: AttackMode;
@@ -687,14 +692,18 @@ export function combatOptions(
       continue;
     }
     if (item.kind === "Ritual") {
+      const table = ritualTableRule(combatRuleName(item));
       const action = executionCost(item.execution);
       if (!action) continue;
       options.push({
         ...base,
         action,
-        formula: ritualDamage(item) || undefined,
-        target:
-          normalizeCombatName(item.target || "") === "voce" ? "self" : "any",
+        formula: table ? undefined : ritualDamage(item) || undefined,
+        target: table?.surface
+          ? "none"
+          : normalizeCombatName(item.target || "") === "voce"
+            ? "self"
+            : "any",
         effect:
           name === "cicatrizacao"
             ? "heal"
@@ -748,6 +757,8 @@ export function medicBoostLimit(a: Agent) {
   return [40, 65, 99].filter((n) => a.nex >= n).length;
 }
 export function maxTargets(o: CombatOption, a: Agent) {
+  if (o.item?.kind === "Ritual" && !o.rule)
+    return ritualTableRule(combatRuleName(o.item))?.maxTargets || 1;
   if (
     o.item &&
     ["ensaio", "mosh pit"].includes(normalizeCombatName(combatRuleName(o.item)))

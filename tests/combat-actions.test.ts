@@ -1091,3 +1091,91 @@ test("combat investigation rolls use the full custom intellect", () => {
     12,
   );
 });
+
+test("Dama de Ossos separa conjuração, Reflexos e confirmação do dano", () => {
+  for (const pass of [true, false]) {
+    const { c, a, b, pb } = setup();
+    const spell = item("Dama de Ossos", "Ritual", {
+      execution: "Padrão",
+      element: "Morte",
+      cost: 3,
+    });
+    a.inventory.push(spell);
+    const cast = apply(c, { kind: "use", optionId: spell.id }).event;
+    assert.equal(a.resources.pe, 97);
+    assert.deepEqual(cast.targetIds, []);
+    assert.equal(cast.manifestation?.trap, true);
+    assert.equal(b.conditions.length, 0);
+    const dc = cast.ritualCheck!.dc;
+    const trigger: CombatCommand = {
+      kind: "ritualSave",
+      eventId: cast.id,
+      attackDice: "1d20+" + (pass ? dc - 1 : 0),
+    };
+    assert.throws(() => apply(c, trigger, () => 1, pb.id));
+    c.role = "master";
+    const r = apply(c, trigger, () => 1, pb.id).event;
+    assert.match(r.text, pass ? /Escapou/ : /Preso/);
+    assert.throws(() => apply(c, trigger, () => 1, pb.id), /resolvido/);
+    if (pass) {
+      assert.equal(r.rolls.length, 1);
+      assert.equal(r.pending, undefined);
+    } else {
+      assert.deepEqual(r.rolls.map((x) => x.expression).slice(1), [
+        "4d12",
+        "2d12",
+      ]);
+      assert.deepEqual(b.conditions, ["Agarrado", "Sangrando"]);
+      assert.equal(r.proposedDamage, 6);
+      assert.equal(b.resources.pv, 2);
+      apply(c, { kind: "resolve", eventId: r.id, amount: 1 }, () => 1, pb.id);
+      assert.equal(b.resources.pv, 1);
+    }
+  }
+});
+test("resistência parcial e dano em área são resolvidos por alvo", () => {
+  const { c, a, pa, pb } = setup();
+  const spell = item("Sistemas de Eletrocussão", "Ritual", {
+    execution: "Padrão",
+    element: "Energia",
+    cost: 3,
+  });
+  a.inventory.push(spell);
+  const event = apply(c, {
+    kind: "use",
+    optionId: spell.id,
+    targetIds: [pa.id, pb.id],
+  }).event;
+  c.role = "master";
+  const cmd: CombatCommand = {
+    kind: "ritualSave",
+    eventId: event.id,
+    attackDice: "1d20+100",
+  };
+  assert.equal(apply(c, cmd, () => 1, pa.id).event.proposedDamage, 1);
+  assert.throws(() => apply(c, cmd, () => 1, pa.id), /indisponível/);
+  assert.equal(
+    apply(c, { ...cmd, attackDice: "1d20" }, () => 1, pb.id).event
+      .proposedDamage,
+    3,
+  );
+  assert.equal(
+    c.encounter.combat!.events.find((x) => x.id === event.id)?.resolved,
+    true,
+  );
+});
+test("rolagem de criatura oculta preserva sigilo e é exclusiva do mestre", () => {
+  const { c, pb } = setup();
+  delete pb.agentId;
+  pb.hidden = true;
+  const command: CombatCommand = {
+    kind: "creatureRoll",
+    damageDice: "2d6+3",
+    note: "Dano da ficha",
+  };
+  assert.throws(() => apply(c, command, () => 2, pb.id));
+  c.role = "master";
+  const event = apply(c, command, () => 2, pb.id).event;
+  assert.equal(event.secret, true);
+  assert.equal(event.rolls[0].total, 7);
+});

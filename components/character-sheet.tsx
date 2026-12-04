@@ -1,5 +1,6 @@
 "use client";
 import { replaceInventoryItem } from "@/lib/agent-patch";
+import { powerRule } from "@/lib/power-rules";
 import ItemArtwork from "./item-artwork";
 import RuleDetails from "./rule-details";
 import { motion } from "motion/react";
@@ -94,7 +95,7 @@ import { startVisiblePolling } from "@/lib/polling";
 import { useAct } from "./act-session";
 import { ReputationMeter } from "./act-board";
 import { signed, standing } from "@/lib/act-two";
-import { giftDefinition, giftUses } from "@/lib/jianghu-gifts";
+import { giftDefinition, giftSceneUse, giftUses } from "@/lib/jianghu-gifts";
 import {
   RelationsPanel,
   ReputationPanel,
@@ -554,22 +555,25 @@ export default function CharacterSheet({ id }: { id: string }) {
               <div className="defenses">
                 <div>
                   Defesa
-                  <strong>
-                    {agentDefense(a)}
-                  </strong>
+                  <strong>{agentDefense(a)}</strong>
                 </div>
                 <div>
                   Esquiva
                   <strong>
-                    {agentDefense(a) +
-                      skillBonus(a, "Reflexos").total}
+                    {agentDefense(a) + skillBonus(a, "Reflexos").total}
                   </strong>
                 </div>
                 <div>
                   Bloqueio<strong>{skillBonus(a, "Fortitude").total}</strong>
                 </div>
               </div>
-              {protectionStats(a).rd > 0 && <p className="hint">Proteção equipada · RD {protectionStats(a).rd} contra balístico, corte, impacto e perfuração. Considere a resistência ao confirmar o dano.</p>}
+              {protectionStats(a).rd > 0 && (
+                <p className="hint">
+                  Proteção equipada · RD {protectionStats(a).rd} contra
+                  balístico, corte, impacto e perfuração. Considere a
+                  resistência ao confirmar o dano.
+                </p>
+              )}
               <ConditionManager
                 conditions={a.conditions}
                 onChange={(conditions) => save({ conditions })}
@@ -663,9 +667,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                 </p>
                 <div className="skill-table">
                   {Object.entries(skillAttributes)
-                    .filter(([s]) =>
-                      normalize(s).includes(normalize(q.trim())),
-                    )
+                    .filter(([s]) => normalize(s).includes(normalize(q.trim())))
                     .map(([s]) => (
                       <button
                         key={s}
@@ -676,16 +678,21 @@ export default function CharacterSheet({ id }: { id: string }) {
                           s,
                         )
                           .sources.map(
-                            (source) => `; ${source.name} ${source.bonus >= 0 ? "+" : ""}${source.bonus}`,
+                            (source) =>
+                              `; ${source.name} ${source.bonus >= 0 ? "+" : ""}${source.bonus}`,
                           )
                           .join("")}`}
                         onClick={() => test(s)}
                       >
                         <span>{s}</span>
                         <small>
-                          {combatSkillAttribute(a,s)} {effective[combatSkillAttribute(a,s)]}
+                          {combatSkillAttribute(a, s)}{" "}
+                          {effective[combatSkillAttribute(a, s)]}
                         </small>
-                        <b>{skillBonus(a,s).total >= 0 ? "+" : ""}{skillBonus(a, s).total}</b>
+                        <b>
+                          {skillBonus(a, s).total >= 0 ? "+" : ""}
+                          {skillBonus(a, s).total}
+                        </b>
                         <Dices size={17} />
                       </button>
                     ))}
@@ -729,11 +736,29 @@ export default function CharacterSheet({ id }: { id: string }) {
                   </div>
                 </div>
                 <div className="catalog-filters sheet-query">
-                  <label>Buscar por nome
-                    <input type="search" value={itemQuery} placeholder={`Buscar em ${section.toLocaleLowerCase()}…`}
-                      onChange={event => setSectionSearch(previous => ({ ...previous, [section]: event.target.value }))} />
+                  <label>
+                    Buscar por nome
+                    <input
+                      type="search"
+                      value={itemQuery}
+                      placeholder={`Buscar em ${section.toLocaleLowerCase()}…`}
+                      onChange={(event) =>
+                        setSectionSearch((previous) => ({
+                          ...previous,
+                          [section]: event.target.value,
+                        }))
+                      }
+                    />
                   </label>
-                  <ElementFilter value={selectedElement} onChange={value => setSectionElements(previous => ({...previous, [section]:value}))}/>
+                  <ElementFilter
+                    value={selectedElement}
+                    onChange={(value) =>
+                      setSectionElements((previous) => ({
+                        ...previous,
+                        [section]: value,
+                      }))
+                    }
+                  />
                 </div>
                 {section === "Armas" && (
                   <details className="sheet-tools">
@@ -771,9 +796,14 @@ export default function CharacterSheet({ id }: { id: string }) {
                   <details className="sheet-tools">
                     <summary>Proteções, vestimentas e utensílios</summary>
                     <div className="accessory-toolbar">
-                      <span>Equipe uma armadura e um escudo para somar seus bônus à Defesa.</span>
+                      <span>
+                        Equipe uma armadura e um escudo para somar seus bônus à
+                        Defesa.
+                      </span>
                       <div className="actions">
-                        <button onClick={() => setCatalog("Proteção")}>+ Proteção</button>
+                        <button onClick={() => setCatalog("Proteção")}>
+                          + Proteção
+                        </button>
                         <button onClick={() => addAccessory("Vestimenta")}>
                           + Vestimenta
                         </button>
@@ -790,30 +820,46 @@ export default function CharacterSheet({ id }: { id: string }) {
                 {items.length === 0 ? (
                   <div className="empty">
                     <h3>
-                      {itemQuery ? "Nenhum registro com esse nome" : selectedElement ? "Nenhum registro de " + selectedElement + " nesta seção" : section === "Armas"
-                        ? "Nenhuma arma cadastrada"
-                        : "Nenhum registro nesta seção"}
+                      {itemQuery
+                        ? "Nenhum registro com esse nome"
+                        : selectedElement
+                          ? "Nenhum registro de " +
+                            selectedElement +
+                            " nesta seção"
+                          : section === "Armas"
+                            ? "Nenhuma arma cadastrada"
+                            : "Nenhum registro nesta seção"}
                     </h3>
                   </div>
                 ) : (
                   items.map((i) => (
-                    <article key={i.id} className="sheet-item" data-element={catalogElement(i)}>
+                    <article
+                      key={i.id}
+                      className="sheet-item"
+                      data-element={catalogElement(i)}
+                    >
                       <div className="section-title">
                         <div className="entry-identity">
                           <ItemArtwork item={i} thumbnail />
                           <div>
-                            <small className="entry-kind">{[i.subtype || i.kind, catalogElement(i)].filter(Boolean).join(" · ")}</small>
+                            <small className="entry-kind">
+                              {[i.subtype || i.kind, catalogElement(i)]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </small>
                             <h3>{i.name}</h3>
                             <p>
                               {protectionType(i)
-                                ? `${i.equipped ? "Equipada" : "Guardada"} · ${carriedSpaces(a,i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
+                                ? `${i.equipped ? "Equipada" : "Guardada"} · ${carriedSpaces(a, i)} espaços · Categoria ${effectiveCategory(i, categoryDiscount(a, i))}`
                                 : accessoryType(i)
-                                ? `${accessoryType(i)} · ${i.equipped === false ? "sem uso" : "em uso"} · ${i.accessorySkill || "perícia a definir"} +${i.accessoryBonus || 2} · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
-                                : i.kind === "Arma"
-                                  ? `${weaponDamage(i) || "Dano não definido"} · Crítico ${weaponCritical(i) || "—"} · ${weaponRange(i) || "Alcance não definido"} · ${weaponSpaces(i)} espaços · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}`
-                                  : i.kind === "Ritual"
-                                    ? `${i.circle || 1}º círculo · ${i.element || "Elemento não definido"} · ${i.cost || 0} ${a.determination ? "PD" : "PE"}`
-                                    : i.kind === "Item" ? `${i.quantity} un. · ${carriedSpaces(a,i)} espaços/un. · Categoria ${effectiveCategory(i,categoryDiscount(a,i))}` : `${i.kind} · ${i.quantity} un.`}
+                                  ? `${accessoryType(i)} · ${i.equipped === false ? "sem uso" : "em uso"} · ${i.accessorySkill || "perícia a definir"} +${i.accessoryBonus || 2} · Categoria ${effectiveCategory(i, categoryDiscount(a, i))}`
+                                  : i.kind === "Arma"
+                                    ? `${weaponDamage(i) || "Dano não definido"} · Crítico ${weaponCritical(i) || "—"} · ${weaponRange(i) || "Alcance não definido"} · ${weaponSpaces(i)} espaços · Categoria ${effectiveCategory(i, categoryDiscount(a, i))}`
+                                    : i.kind === "Ritual"
+                                      ? `${i.circle || 1}º círculo · ${i.element || "Elemento não definido"} · ${i.cost || 0} ${a.determination ? "PD" : "PE"}`
+                                      : i.kind === "Item"
+                                        ? `${i.quantity} un. · ${carriedSpaces(a, i)} espaços/un. · Categoria ${effectiveCategory(i, categoryDiscount(a, i))}`
+                                        : `${i.kind} · ${i.quantity} un.`}
                             </p>
                           </div>
                         </div>
@@ -826,7 +872,10 @@ export default function CharacterSheet({ id }: { id: string }) {
                             <Pencil size={16} />
                           </button>
                           <button
-                            disabled={busy || !a.inventory.some(entry=>entry.id===i.id)}
+                            disabled={
+                              busy ||
+                              !a.inventory.some((entry) => entry.id === i.id)
+                            }
                             aria-label={"Remover " + i.name + " da ficha"}
                             title="Remover da ficha"
                             onClick={() => removeItem(i.id)}
@@ -882,7 +931,8 @@ export default function CharacterSheet({ id }: { id: string }) {
                                   Maldições e modificações aplicadas
                                 </strong>
                                 <small>
-                                  Categoria final {effectiveCategory(i,categoryDiscount(a,i))}
+                                  Categoria final{" "}
+                                  {effectiveCategory(i, categoryDiscount(a, i))}
                                 </small>
                               </div>
                               {i.enhancements.map((enhancement) => (
@@ -933,7 +983,24 @@ export default function CharacterSheet({ id }: { id: string }) {
                           )}
                         </>
                       )}
-                      {protectionType(i) && <button disabled={busy} onClick={() => void run(() => save({inventory:wearProtection(a.inventory,i.id,!i.equipped)}))}>{i.equipped ? "Retirar" : "Equipar"} {i.name}</button>}
+                      {protectionType(i) && (
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            void run(() =>
+                              save({
+                                inventory: wearProtection(
+                                  a.inventory,
+                                  i.id,
+                                  !i.equipped,
+                                ),
+                              }),
+                            )
+                          }
+                        >
+                          {i.equipped ? "Retirar" : "Equipar"} {i.name}
+                        </button>
+                      )}
                       {!!accessoryType(i) && (
                         <>
                           <div className="actions">
@@ -987,7 +1054,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                             <div className="weapon-curses">
                               <strong>
                                 Maldições no acessório · categoria{" "}
-                                {effectiveCategory(i,categoryDiscount(a,i))}
+                                {effectiveCategory(i, categoryDiscount(a, i))}
                               </strong>
                               {i.enhancements.map((enhancement) => (
                                 <article key={enhancement.id}>
@@ -1038,14 +1105,29 @@ export default function CharacterSheet({ id }: { id: string }) {
                           </p>
                           <div className="actions">
                             <button
-                              disabled={busy || !i.cost || giftUses(i) === 0}
+                              disabled={
+                                busy ||
+                                (!i.cost &&
+                                  !(
+                                    i.kind === "Ritual" ||
+                                    (i.kind === "Poder" &&
+                                      a.className === "Ocultista" &&
+                                      !powerRule(i, a).passive)
+                                  )) ||
+                                giftUses(i) === 0 ||
+                                (!!giftDefinition(i) && !giftSceneUse(i))
+                              }
                               onClick={() => {
                                 giftRequest.current = crypto.randomUUID();
                                 setUseItem(i);
                               }}
                             >
-                              Usar · {i.cost || 0}{" "}
-                              {a.determination ? "PD" : "PE"}
+                              {giftDefinition(i)
+                                ? giftSceneUse(i)
+                                  ? "Usar na cena"
+                                  : "Usar na sala de combate"
+                                : "Usar"}{" "}
+                              · {i.cost || 0} {a.determination ? "PD" : "PE"}
                             </button>
                             {giftDefinition(i) && (
                               <span className="muted">
@@ -1142,10 +1224,8 @@ export default function CharacterSheet({ id }: { id: string }) {
               accessoryType(i) === "Vestimenta" &&
               i.equipped !== false
             )
-              throw Error(
-                "Você atingiu o limite de vestimentas desta ficha.",
-              );
-            await save({ inventory:alignDailyStage(inventory,i) });
+              throw Error("Você atingiu o limite de vestimentas desta ficha.");
+            await save({ inventory: alignDailyStage(inventory, i) });
           }}
         />
       )}
@@ -1176,7 +1256,11 @@ export default function CharacterSheet({ id }: { id: string }) {
               throw Error(
                 "Este ritual ou poder não está disponível no NEX 35%.",
               );
-            if (passiveChoices(i).length && !i.passiveChoice && !matchesPower(i,"rational")) {
+            if (
+              passiveChoices(i).length &&
+              !i.passiveChoice &&
+              !matchesPower(i, "rational")
+            ) {
               setCatalog(null);
               openItem(i);
               return;
@@ -1191,7 +1275,9 @@ export default function CharacterSheet({ id }: { id: string }) {
                   accessoryType: type,
                   equipped: type !== "Vestimenta" || worn < garmentLimit(a),
                 }
-              : protectionType(i) ? {...i,equipped:false} : i;
+              : protectionType(i)
+                ? { ...i, equipped: false }
+                : i;
             if (
               giftDefinition(added) &&
               agent.inventory.some(
@@ -1204,9 +1290,12 @@ export default function CharacterSheet({ id }: { id: string }) {
             game.setNotice(
               type
                 ? `Acessório adicionado. Edite ${added.name} para escolher a perícia e o bônus.`
-                : protectionType(added) ? `${added.name} guardado. Use Equipar para ativar a Defesa.` : matchesPower(added,"utility") || matchesPower(added,"favorite")
-                  ? `${added.name} adicionado. Edite o poder e escolha o item beneficiado.`
-                  : `${added.name} adicionado à ficha.`,
+                : protectionType(added)
+                  ? `${added.name} guardado. Use Equipar para ativar a Defesa.`
+                  : matchesPower(added, "utility") ||
+                      matchesPower(added, "favorite")
+                    ? `${added.name} adicionado. Edite o poder e escolha o item beneficiado.`
+                    : `${added.name} adicionado à ficha.`,
             );
           }}
         />
@@ -1308,8 +1397,14 @@ export default function CharacterSheet({ id }: { id: string }) {
       )}
       {useItem && (
         <Modal title={"Usar " + useItem.name} onClose={() => setUseItem(null)}>
+          {giftSceneUse(useItem) && <p>{giftSceneUse(useItem)}</p>}
+          {(useItem.kind === "Ritual" ||
+            (useItem.kind === "Poder" && a.className === "Ocultista")) &&
+            ownReputation && (
+              <p>O símbolo e o elemento aparecerão para a mesa conectada.</p>
+            )}
           <p>
-            Gastar {useItem.cost} {a.determination ? "PD" : "PE"}? Resolva
+            Gastar {useItem.cost || 0} {a.determination ? "PD" : "PE"}? Resolva
             separadamente os requisitos, testes e efeitos.
           </p>
           <button
@@ -1324,7 +1419,32 @@ export default function CharacterSheet({ id }: { id: string }) {
                 )
                   throw Error("Recurso insuficiente.");
                 const gift = giftDefinition(useItem);
+                async function rollDestiny() {
+                  if (gift?.id !== "jianghu-dado-destino") return;
+                  const result = await game.roll(
+                    agent,
+                    "Dado do Destino",
+                    1,
+                    0,
+                    "1d6",
+                    false,
+                    null,
+                    sharedToken || undefined,
+                  );
+                  setResult(result);
+                  game.setNotice(
+                    result.total === 1
+                      ? "A falha permanece. Resolva 2d6 de Energia no portador."
+                      : result.total <= 3
+                        ? "Refaça o teste inteiro."
+                        : result.total <= 5
+                          ? "Some 10 ao resultado original."
+                          : "Sucesso automático, sem garantir crítico.",
+                  );
+                }
                 if (gift) {
+                  if (!giftSceneUse(useItem))
+                    throw Error("Este presente exige a sala de combate.");
                   const current = agent.inventory.find(
                     (i) => i.id === useItem.id,
                   );
@@ -1342,10 +1462,11 @@ export default function CharacterSheet({ id }: { id: string }) {
                       event_id: giftRequest.current,
                     });
                     if (consumed) {
+                      setUseItem(null);
                       act.refresh();
                       const fresh = await loadSharedAgent(id, sharedToken);
                       game.mergeSharedAgent(fresh.agent, fresh.rolls);
-                      setUseItem(null);
+                      await rollDestiny();
                       return;
                     }
                   }
@@ -1360,7 +1481,32 @@ export default function CharacterSheet({ id }: { id: string }) {
                         : i,
                     ),
                   });
-                } else await changeResource(key, -(useItem.cost || 0));
+                  setUseItem(null);
+                  await rollDestiny();
+                } else if (
+                  sharedToken &&
+                  !otherFace &&
+                  process.env.NEXT_PUBLIC_FENIX_BACKEND === "neon" &&
+                  (useItem.kind === "Ritual" ||
+                    (useItem.kind === "Poder" &&
+                      a.className === "Ocultista")) &&
+                  agent.inventory.some((i) => i.id === useItem.id)
+                ) {
+                  const used = await rpc<boolean>("fenix_scene_cast", {
+                    requested_agent_id: id,
+                    share_token: sharedToken,
+                    item_id: useItem.id,
+                    event_id: giftRequest.current,
+                  });
+                  if (used) {
+                    setUseItem(null);
+                    act.refresh();
+                    const fresh = await loadSharedAgent(id, sharedToken);
+                    game.mergeSharedAgent(fresh.agent, fresh.rolls);
+                  } else if (useItem.cost)
+                    await changeResource(key, -useItem.cost);
+                } else if (useItem.cost)
+                  await changeResource(key, -useItem.cost);
                 setUseItem(null);
               })
             }

@@ -42,6 +42,8 @@ const schema = z
           "resolve",
           "delay",
           "damage",
+          "creatureRoll",
+          "ritualSave",
         ]),
         afterId: z.string().uuid().optional(),
         attackDice: z.string().trim().min(1).max(40).optional(),

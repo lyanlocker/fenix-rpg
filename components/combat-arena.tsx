@@ -1,4 +1,5 @@
 "use client";
+import { ritualTableRule } from "@/lib/ritual-table";
 import { weaponType } from "@/lib/weapon-modifications";
 import { combatRuleName, combatSkillAttribute } from "@/lib/combat-metadata";
 import ItemArtwork from "./item-artwork";
@@ -14,7 +15,7 @@ import {
   fixedBonus,
   combatDefense,
 } from "@/lib/power-effects";
-import { useState } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { giftDefinition, giftUses } from "@/lib/jianghu-gifts";
 import Image from "next/image";
 import {
@@ -93,84 +94,96 @@ export function CombatEvents({
   const visible = pendingOnly ? pending : retainCombatEvents(events, 30);
   return (
     <section className="arena-log" aria-label="Histórico do combate">
-      <h3><ScrollText size={19} aria-hidden="true" /> Acontecimentos</h3>
-      <button type="button" className="log-filter" aria-pressed={pendingOnly}
-        onClick={() => setPendingOnly(!pendingOnly)}>
+      <h3>
+        <ScrollText size={19} aria-hidden="true" /> Acontecimentos
+      </h3>
+      <button
+        type="button"
+        className="log-filter"
+        aria-pressed={pendingOnly}
+        onClick={() => setPendingOnly(!pendingOnly)}
+      >
         Só pendentes ({pending.length})
       </button>
       {!visible.length && (
-        <p className="muted">{pendingOnly ? "Nenhuma resolução pendente." : "As ações e rolagens aparecerão aqui."}</p>
+        <p className="muted">
+          {pendingOnly
+            ? "Nenhuma resolução pendente."
+            : "As ações e rolagens aparecerão aqui."}
+        </p>
       )}
       <ol>
         {visible.toReversed().map((event) => (
-            <li key={event.id}>
-              <small>
-                RODADA {event.round} · {event.actor}
-                {event.secret ? " · somente mestre" : ""}
-              </small>
-              <strong>{event.label}</strong>
-              <p>{event.text}</p>
-              {event.rolls.map((r, i) => (
-                <span className="arena-roll" key={i}>
-                  {r.label}: <b>{r.total}</b> · {r.expression} · [
-                  {r.dice.join(", ")}]
-                </span>
-              ))}
-              {event.pending && !event.resolved && (
-                <span className="arena-pending">
-                  {event.damageRoll && !event.damageRoll.done
-                    ? "Aguardando rolagem de dano"
-                    : "Aguardando mestre"}
-                </span>
-              )}
-              {event.resolved && <span className="muted small">Resolvido</span>}
-              {event.pending && !event.resolved && resolve && (
-                <form
-                  className="arena-resolve"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const data = new FormData(e.currentTarget);
-                    resolve(
-                      {
-                        kind: "resolve",
-                        eventId: event.id,
-                        amount: Number(data.get("amount") || 0),
-                        note: String(data.get("note") || ""),
-                      },
-                      event.actorId,
-                    );
-                  }}
-                >
-                  {event.pending === "damage" && (
-                    <label>
-                      Dano final (0 se não acertou)
-                      <input
-                        name="amount"
-                        type="number"
-                        min={0}
-                        max={100000}
-                        required
-                        defaultValue={event.proposedDamage || 0}
-                      />
-                    </label>
-                  )}
+          <li key={event.id}>
+            <small>
+              RODADA {event.round} · {event.actor}
+              {event.secret ? " · somente mestre" : ""}
+            </small>
+            <strong>{event.label}</strong>
+            <p>{event.text}</p>
+            {event.rolls.map((r, i) => (
+              <span className="arena-roll" key={i}>
+                {r.label}: <b>{r.total}</b> · {r.expression} · [
+                {r.dice.join(", ")}]
+              </span>
+            ))}
+            {event.pending && !event.resolved && (
+              <span className="arena-pending">
+                {event.damageRoll && !event.damageRoll.done
+                  ? "Aguardando rolagem de dano"
+                  : "Aguardando mestre"}
+              </span>
+            )}
+            {event.resolved && <span className="muted small">Resolvido</span>}
+            {event.pending && !event.resolved && resolve && (
+              <form
+                className="arena-resolve"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  resolve(
+                    {
+                      kind: "resolve",
+                      eventId: event.id,
+                      amount: Number(data.get("amount") || 0),
+                      note: String(data.get("note") || ""),
+                    },
+                    event.actorId,
+                  );
+                }}
+              >
+                {event.pending === "damage" && (
                   <label>
-                    Resolução do mestre
+                    Dano final (0 se não acertou)
                     <input
-                      name="note"
-                      maxLength={300}
-                      placeholder="Reação, resistência ou efeito aplicado"
+                      name="amount"
+                      type="number"
+                      min={0}
+                      max={100000}
+                      required
+                      defaultValue={event.proposedDamage || 0}
                     />
                   </label>
-                  <button disabled={disabled} type="submit">
-                    {event.pending === "damage"
-                      ? "Aplicar dano final"
+                )}
+                <label>
+                  Resolução do mestre
+                  <input
+                    name="note"
+                    maxLength={300}
+                    placeholder="Reação, resistência ou efeito aplicado"
+                  />
+                </label>
+                <button disabled={disabled} type="submit">
+                  {event.pending === "damage"
+                    ? "Aplicar dano final"
+                    : event.ritualCheck
+                      ? "Encerrar sem teste"
                       : "Concluir resolução"}
-                  </button>
-                </form>
-              )}
-            </li>
-          ))}
+                </button>
+              </form>
+            )}
+          </li>
+        ))}
       </ol>
     </section>
   );
@@ -182,6 +195,8 @@ export default function CombatArena({
   error,
   onCommand,
   master = false,
+  masterConsole,
+  resolve,
 }: {
   combat: ArenaView;
   agent?: Agent;
@@ -189,8 +204,12 @@ export default function CombatArena({
   error: string;
   onCommand: (c: CombatCommand) => void;
   master?: boolean;
+  masterConsole?: ReactNode;
+  resolve?: (command: CombatCommand, id: string) => void;
 }) {
-  const [category, setCategory] = useState<ActionCost | "powers">("standard"),
+  const [category, setCategory] = useState<ActionCost | "powers" | "rituals">(
+      "standard",
+    ),
     [powerGroup, setPowerGroup] = useState("all"),
     [powerSearch, setPowerSearch] = useState(""),
     [customSkill, setCustomSkill] = useState(""),
@@ -219,10 +238,14 @@ export default function CombatArena({
     budget = p ? budgetFor(e, p, agent) : null,
     myTurn = !!mine && combat.active && mine.id === combat.currentParticipantId,
     canAct = myTurn && !!agent && agent.resources.pv > 0 && !busy;
-  const currentPortrait = combat.active && combat.currentParticipantId &&
-    combat.participants.some(person => person.id === combat.currentParticipantId)
-    ? combat.portraits?.[combat.currentParticipantId]
-    : undefined;
+  const currentPortrait =
+    combat.active &&
+    combat.currentParticipantId &&
+    combat.participants.some(
+      (person) => person.id === combat.currentParticipantId,
+    )
+      ? combat.portraits?.[combat.currentParticipantId]
+      : undefined;
   const reactionGifts =
     agent?.inventory.filter(
       (i) =>
@@ -277,16 +300,51 @@ export default function CombatArena({
     } catch {}
   }
   const contributions = agent && p ? powerContributions(agent, e, p) : [];
+  const weapons = options.filter(
+    (o) => o.effect === "attack" && o.action === "standard",
+  );
+  const special = options.find((o) => o.power?.special === "specialAttack");
+  const [preparedWeapon, setPreparedWeapon] = useState("");
+  const awaiting = useRef<{ last?: string; weapon: string } | null>(null);
+  useEffect(() => {
+    const pending = awaiting.current;
+    if (!pending || !mine || !special) return;
+    const events = combat.events || [];
+    const last = events.findIndex((e) => e.id === pending.last);
+    if (
+      events
+        .slice(last + 1)
+        .some(
+          (e) =>
+            e.actorId === mine.id &&
+            e.sourceItemId === special.id &&
+            e.itemKind === "Poder",
+        )
+    ) {
+      awaiting.current = null;
+      setCategory("standard");
+      choose(pending.weapon);
+    }
+  });
+  const actionRituals = options.filter(
+    (o) => o.item?.kind === "Ritual" && o.action === category,
+  );
   const visibleOptions = options.filter((o) =>
     category === "powers"
       ? o.item?.kind === "Poder" &&
         (powerGroup === "all" ||
-          (o.item.subtype?.trim().toLowerCase() === "habilidade de trilha" ? "abilities" : "powers") ===
-            powerGroup) &&
+          (o.item.subtype?.trim().toLowerCase() === "habilidade de trilha"
+            ? "abilities"
+            : "powers") === powerGroup) &&
         normalizeCombatName(`${o.name} ${o.item.subtype || ""}`).includes(
           normalizeCombatName(powerSearch),
         )
-      : o.action === category && o.item?.kind !== "Poder",
+      : category === "rituals"
+        ? o.item?.kind === "Ritual"
+        : o.action === category &&
+          o.item?.kind !== "Poder" &&
+          o.item?.kind !== "Ritual" &&
+          !(category === "standard" && o.effect === "attack"),
   );
   const baseCost =
       powerCost +
@@ -384,20 +442,41 @@ export default function CombatArena({
     <div className={`combat-arena ${myTurn ? "arena-my-turn" : ""}`}>
       <header className="arena-heading">
         {currentPortrait && (
-          <Image className="turn-portrait" src={currentPortrait} alt="" unoptimized width={76} height={76} />
+          <Image
+            className="turn-portrait"
+            src={currentPortrait}
+            alt=""
+            unoptimized
+            width={76}
+            height={76}
+          />
         )}
-        <span className="round-number"><small>Rodada</small>{combat.round}</span>
+        <span className="round-number">
+          <small>Rodada</small>
+          {combat.round}
+        </span>
         <div className="arena-scene" aria-live="polite">
           <p>{combat.name}</p>
-          <h2>{combat.active ? `Turno de ${combat.currentName}` : "Combate pausado"}</h2>
+          <h2>
+            {combat.active
+              ? `Turno de ${combat.currentName}`
+              : "Combate pausado"}
+          </h2>
         </div>
         <span className="arena-status">
-          {combat.active ? (myTurn ? (master ? "Controle do mestre" : "Sua vez de agir") : "Acompanhando") : "Pausado pelo mestre"}
+          {combat.active
+            ? myTurn
+              ? master
+                ? "Controle do mestre"
+                : "Sua vez de agir"
+              : "Acompanhando"
+            : "Pausado pelo mestre"}
         </span>
       </header>
+      {masterConsole}
       {!!reactionGifts.length && combat.active && (
-        <section className="panel gift-reactions">
-          <h3>Presentes da Jianghu · Reações</h3>
+        <details className="panel gift-reactions">
+          <summary>Presentes da Jianghu · Reações</summary>
           <p className="hint">
             Podem ser usados fora do seu turno, quando o gatilho ocorrer. O
             mestre confirma o efeito.
@@ -441,20 +520,28 @@ export default function CombatArena({
               </button>
             ))}
           </div>
-        </section>
+        </details>
       )}
       <div className="initiative-caption">
         <h3>Ordem de iniciativa</h3>
-        {canAct && selected && selected.target !== "self" && selected.target !== "none" && (
-          <span><Crosshair size={16} /> {multi ? "Selecione os alvos" : "Selecione o alvo"}</span>
-        )}
+        {canAct &&
+          selected &&
+          selected.target !== "self" &&
+          selected.target !== "none" && (
+            <span>
+              <Crosshair size={16} />{" "}
+              {multi ? "Selecione os alvos" : "Selecione o alvo"}
+            </span>
+          )}
       </div>
       <ol className="arena-tokens" aria-label="Tokens e ordem dos turnos">
         {combat.participants.map((person, index) => (
           <li
             key={person.id}
             aria-current={
-              combat.active && person.id === combat.currentParticipantId ? "step" : undefined
+              combat.active && person.id === combat.currentParticipantId
+                ? "step"
+                : undefined
             }
           >
             <button
@@ -492,701 +579,829 @@ export default function CombatArena({
           </li>
         ))}
       </ol>
-      <div className="arena-panel-switch" role="group" aria-label="Painéis do combate">
-        <button type="button" aria-pressed={mobilePanel === "actions"} onClick={() => setMobilePanel("actions")}>
+      <div
+        className="arena-panel-switch"
+        role="group"
+        aria-label="Painéis do combate"
+      >
+        <button
+          type="button"
+          aria-pressed={mobilePanel === "actions"}
+          onClick={() => setMobilePanel("actions")}
+        >
           <Swords size={16} aria-hidden="true" /> Ações
         </button>
-        <button type="button" aria-pressed={mobilePanel === "log"} onClick={() => setMobilePanel("log")}>
+        <button
+          type="button"
+          aria-pressed={mobilePanel === "log"}
+          onClick={() => setMobilePanel("log")}
+        >
           <ScrollText size={16} aria-hidden="true" /> Histórico
         </button>
       </div>
       <div className="arena-columns" data-panel={mobilePanel}>
-        <section className="arena-actions" aria-label="Ações do personagem">
-          <h3 className="action-heading"><Swords size={20} aria-hidden="true" /> Ações{agent ? ` de ${agent.name}` : " do turno"}</h3>
-          {agent && mine && (
-            <div className="arena-resources">
-              <span>
-                <HeartPulse size={17} />
-                {mine.pv ?? agent.resources.pv} PV
-              </span>
-              <span>
-                {agent.resources[agent.determination ? "pd" : "pe"]}{" "}
-                {agent.determination ? "PD" : "PE"}
-              </span>
-            </div>
-          )}
-          {!myTurn && (
-            <p className="arena-wait">
-              {combat.active
-                ? "Você pode acompanhar os acontecimentos enquanto aguarda seu turno."
-                : "O mestre pausou o combate. As ações serão liberadas ao retomar."}
-            </p>
-          )}
-          {budget && (
-            <div className="arena-budget" aria-label="Ações restantes">
-              <span>
-                <b>{budget.standard + budget.restricted}</b> padrão
-              </span>
-              <span>
-                <b>{budget.move + (budget.restrictedMove || 0)}</b> movimento
-                {budget.restrictedMove
-                  ? ` (${budget.restrictedMove} sem ritual)`
-                  : ""}
-              </span>
-              <span>
-                <b>{budget.attack}</b> ataques extras
-              </span>
-              {!!budget.movementOnly && (
+        {(!master || agent) && (
+          <section className="arena-actions" aria-label="Ações do personagem">
+            <h3 className="action-heading">
+              <Swords size={20} aria-hidden="true" /> Ações
+              {agent ? ` de ${agent.name}` : " do turno"}
+            </h3>
+            {agent && mine && (
+              <div className="arena-resources">
                 <span>
-                  <b>{budget.movementOnly}</b> movimento só para se deslocar
+                  <HeartPulse size={17} />
+                  {mine.pv ?? agent.resources.pv} PV
                 </span>
-              )}
-              {!!budget?.meleeAttack && (
                 <span>
-                  <b>{budget.meleeAttack}</b> ataques corpo a corpo extras
+                  {agent.resources[agent.determination ? "pd" : "pe"]}{" "}
+                  {agent.determination ? "PD" : "PE"}
                 </span>
-              )}
-              <span>Livre · sem cota fixa</span>
-            </div>
-          )}
-          {upkeep.length > 0 && (
-            <div className="hint">
-              <strong>Sustentação no início do turno</strong>
-              <p>
-                Ação livre: paga apenas 1 PE/PD por efeito. Mantém suas ações
-                padrão e de movimento.
+              </div>
+            )}
+            {!myTurn && (
+              <p className="arena-wait">
+                {combat.active
+                  ? "Você pode acompanhar os acontecimentos enquanto aguarda seu turno."
+                  : "O mestre pausou o combate. As ações serão liberadas ao retomar."}
               </p>
-              {upkeep.map((x) => (
-                <div key={x.id}>
-                  <span>{x.name}</span>
-                  <button
-                    disabled={!canAct}
-                    onClick={() =>
-                      onCommand({ kind: "sustain", eventId: x.id })
-                    }
-                  >
-                    Sustentar · 1 {agent?.determination ? "PD" : "PE"}
-                  </button>
-                  <button
-                    disabled={!canAct}
-                    onClick={() =>
-                      onCommand({ kind: "stopEffect", eventId: x.id })
-                    }
-                  >
-                    Encerrar efeito
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          {!!contributions.length && agent && (
-            <div
-              className="hint arena-active-effects"
-              aria-label="Bônus de combate"
-            >
-              <strong>Bônus da ficha e efeitos ativos</strong>
-              <ul>
-                {contributions.map((m, i) => (
-                  <li key={`${m.source}:${i}`}>
-                    {m.source}: {modifierLabel(m)}
-                  </li>
-                ))}
-              </ul>
-              <p>
-                Defesa: {p ? combatDefense(agent, e, p) : "—"} · deslocamento
-                adicional: {fixedBonus(contributions, "speed", agent)} m
-              </p>
-              <small>
-                Os bônus de ataque, dano e cura são acrescentados pelo servidor.
-                Não os repita nos dados digitados.
-              </small>
-            </div>
-          )}
-          {(combat.effects || []).some(
-            (x) => x.targetId === mine?.id || x.sourceId === mine?.id,
-          ) && (
-            <div
-              className="hint arena-active-effects"
-              aria-label="Efeitos ativos"
-            >
-              <strong>Efeitos ativos</strong>
-              {(combat.effects || [])
-                .filter(
-                  (x) =>
-                    (x.targetId === mine?.id || x.sourceId === mine?.id) &&
-                    powerEffectActive(x, e),
-                )
-                .map((x) => (
+            )}
+            {budget && (
+              <div className="arena-budget" aria-label="Ações restantes">
+                <span>
+                  <b>{budget.standard + budget.restricted}</b> padrão
+                </span>
+                <span>
+                  <b>{budget.move + (budget.restrictedMove || 0)}</b> movimento
+                  {budget.restrictedMove
+                    ? ` (${budget.restrictedMove} sem ritual)`
+                    : ""}
+                </span>
+                <span>
+                  <b>{budget.attack}</b> ataques extras
+                </span>
+                {!!budget.movementOnly && (
+                  <span>
+                    <b>{budget.movementOnly}</b> movimento só para se deslocar
+                  </span>
+                )}
+                {!!budget?.meleeAttack && (
+                  <span>
+                    <b>{budget.meleeAttack}</b> ataques corpo a corpo extras
+                  </span>
+                )}
+                <span>Livre · sem cota fixa</span>
+              </div>
+            )}
+            {upkeep.length > 0 && (
+              <div className="hint">
+                <strong>Sustentação no início do turno</strong>
+                <p>
+                  Ação livre: paga apenas 1 PE/PD por efeito. Mantém suas ações
+                  padrão e de movimento.
+                </p>
+                {upkeep.map((x) => (
                   <div key={x.id}>
-                    <span>
-                      {x.name}
-                      {x.power
-                        ? ` · ${x.power.modifiers.map(modifierLabel).join("; ")}`
-                        : " · +1 "}
-                      {x.power
-                        ? ""
-                        : x.grant === "standard"
-                          ? "padrão"
-                          : x.grant === "move"
-                            ? "movimento"
-                            : x.grant === "meleeAttack"
-                              ? "ataque corpo a corpo"
-                              : x.grant === "attack"
-                                ? "ataque"
-                                : "livre"}
-                      {x.targetId !== mine?.id
-                        ? ` para ${combat.participants.find((p) => p.id === x.targetId)?.name || "aliado"}`
-                        : ""}
-                      {x.noRitual && x.grant !== "standard"
-                        ? " · sem ritual"
-                        : ""}
-                      {x.power
-                        ? ""
-                        : x.timing === "sustained"
-                          ? " · sustentada"
-                          : x.timing === "scene"
-                            ? " · até encerrar"
-                            : " · próximo turno do alvo"}
-                    </span>
-                    {x.sourceId === mine?.id &&
-                      ["sustained", "scene"].includes(x.timing) &&
-                      !upkeep.includes(x) && (
-                        <button
-                          disabled={!canAct}
-                          onClick={() =>
-                            onCommand({ kind: "stopEffect", eventId: x.id })
-                          }
-                        >
-                          Encerrar efeito
-                        </button>
-                      )}
+                    <span>{x.name}</span>
+                    <button
+                      disabled={!canAct}
+                      onClick={() =>
+                        onCommand({ kind: "sustain", eventId: x.id })
+                      }
+                    >
+                      Sustentar · 1 {agent?.determination ? "PD" : "PE"}
+                    </button>
+                    <button
+                      disabled={!canAct}
+                      onClick={() =>
+                        onCommand({ kind: "stopEffect", eventId: x.id })
+                      }
+                    >
+                      Encerrar efeito
+                    </button>
                   </div>
                 ))}
-            </div>
-          )}
-          {latestRoll && (
+              </div>
+            )}
+            {!!contributions.length && agent && (
+              <details
+                className="hint arena-active-effects"
+                aria-label="Bônus de combate"
+              >
+                <summary>Bônus da ficha e efeitos ativos</summary>
+                <ul>
+                  {contributions.map((m, i) => (
+                    <li key={`${m.source}:${i}`}>
+                      {m.source}: {modifierLabel(m)}
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  Defesa: {p ? combatDefense(agent, e, p) : "—"} · deslocamento
+                  adicional: {fixedBonus(contributions, "speed", agent)} m
+                </p>
+                <small>
+                  Os bônus de ataque, dano e cura são acrescentados pelo
+                  servidor. Não os repita nos dados digitados.
+                </small>
+              </details>
+            )}
+            {(combat.effects || []).some(
+              (x) => x.targetId === mine?.id || x.sourceId === mine?.id,
+            ) && (
+              <div
+                className="hint arena-active-effects"
+                aria-label="Efeitos ativos"
+              >
+                <strong>Efeitos ativos</strong>
+                {(combat.effects || [])
+                  .filter(
+                    (x) =>
+                      (x.targetId === mine?.id || x.sourceId === mine?.id) &&
+                      powerEffectActive(x, e),
+                  )
+                  .map((x) => (
+                    <div key={x.id}>
+                      <span>
+                        {x.name}
+                        {x.power
+                          ? ` · ${x.power.modifiers.map(modifierLabel).join("; ")}`
+                          : " · +1 "}
+                        {x.power
+                          ? ""
+                          : x.grant === "standard"
+                            ? "padrão"
+                            : x.grant === "move"
+                              ? "movimento"
+                              : x.grant === "meleeAttack"
+                                ? "ataque corpo a corpo"
+                                : x.grant === "attack"
+                                  ? "ataque"
+                                  : "livre"}
+                        {x.targetId !== mine?.id
+                          ? ` para ${combat.participants.find((p) => p.id === x.targetId)?.name || "aliado"}`
+                          : ""}
+                        {x.noRitual && x.grant !== "standard"
+                          ? " · sem ritual"
+                          : ""}
+                        {x.power
+                          ? ""
+                          : x.timing === "sustained"
+                            ? " · sustentada"
+                            : x.timing === "scene"
+                              ? " · até encerrar"
+                              : " · próximo turno do alvo"}
+                      </span>
+                      {x.sourceId === mine?.id &&
+                        ["sustained", "scene"].includes(x.timing) &&
+                        !upkeep.includes(x) && (
+                          <button
+                            disabled={!canAct}
+                            onClick={() =>
+                              onCommand({ kind: "stopEffect", eventId: x.id })
+                            }
+                          >
+                            Encerrar efeito
+                          </button>
+                        )}
+                    </div>
+                  ))}
+              </div>
+            )}
+            {latestRoll && (
+              <div
+                key={`${latestRoll.id}:${latestRoll.rolls.length}`}
+                className="arena-roll-result"
+                role="status"
+              >
+                <small>{latestRoll.label}</small>
+                <strong>{latestRoll.rolls.at(-1)!.total}</strong>
+                <span>
+                  {latestRoll.rolls.at(-1)!.expression} · [
+                  {latestRoll.rolls.at(-1)!.dice.join(", ")}]
+                </span>
+              </div>
+            )}
+            {pendingDamage.map((event) => (
+              <DamageRollForm
+                key={event.id}
+                event={event}
+                disabled={!canAct}
+                onCommand={onCommand}
+              />
+            ))}
             <div
-              key={`${latestRoll.id}:${latestRoll.rolls.length}`}
-              className="arena-roll-result"
-              role="status"
+              className="arena-tabs"
+              role="tablist"
+              aria-label="Tipo de ação"
             >
-              <small>{latestRoll.label}</small>
-              <strong>{latestRoll.rolls.at(-1)!.total}</strong>
-              <span>
-                {latestRoll.rolls.at(-1)!.expression} · [
-                {latestRoll.rolls.at(-1)!.dice.join(", ")}]
-              </span>
-            </div>
-          )}
-          {pendingDamage.map((event) => (
-            <DamageRollForm
-              key={event.id}
-              event={event}
-              disabled={!canAct}
-              onCommand={onCommand}
-            />
-          ))}
-          <div className="arena-tabs" role="tablist" aria-label="Tipo de ação">
-            <button
-              role="tab"
-              aria-selected={category === "powers"}
-              onClick={() => {
-                setCategory("powers");
-                choose("");
-              }}
-            >
-              Habilidades e poderes
-            </button>
-            {(Object.keys(actionLabels) as ActionCost[]).map((c) => (
+              {(Object.keys(actionLabels) as ActionCost[]).map((c) => (
+                <button
+                  key={c}
+                  role="tab"
+                  aria-selected={category === c}
+                  onClick={() => {
+                    setCategory(c);
+                    choose("");
+                  }}
+                >
+                  {actionLabels[c]}
+                </button>
+              ))}
               <button
-                key={c}
                 role="tab"
-                aria-selected={category === c}
+                aria-selected={category === "powers"}
                 onClick={() => {
-                  setCategory(c);
+                  setCategory("powers");
                   choose("");
                 }}
               >
-                {actionLabels[c]}
+                Habilidades e poderes
               </button>
-            ))}
-          </div>
-          <fieldset
-            disabled={!canAct || upkeep.length > 0}
-            className="combat-controls"
-          >
-            {category === "powers" && (
-              <div className="arena-power-filters">
+              <button
+                role="tab"
+                aria-selected={category === "rituals"}
+                onClick={() => {
+                  setCategory("rituals");
+                  choose("");
+                }}
+              >
+                Rituais
+              </button>
+            </div>
+            <fieldset
+              disabled={!canAct || upkeep.length > 0}
+              className="combat-controls"
+            >
+              {category === "powers" && (
+                <div className="arena-power-filters">
+                  <label>
+                    Buscar habilidade ou poder
+                    <input
+                      value={powerSearch}
+                      onChange={(ev) => {
+                        setPowerSearch(ev.target.value);
+                        choose("");
+                      }}
+                      placeholder="Nome da habilidade"
+                    />
+                  </label>
+                  <label>
+                    Mostrar
+                    <select
+                      value={powerGroup}
+                      onChange={(ev) => {
+                        setPowerGroup(ev.target.value);
+                        choose("");
+                      }}
+                    >
+                      <option value="all">Todos</option>
+                      <option value="abilities">Habilidades de trilha</option>
+                      <option value="powers">
+                        Poderes e habilidades de classe/origem
+                      </option>
+                    </select>
+                  </label>
+                </div>
+              )}
+              {category === "standard" && weapons.length > 0 && (
+                <div className="weapon-picker">
+                  <label>
+                    Atacar com arma
+                    <select
+                      value={
+                        weapons.some((w) => w.id === optionId) ? optionId : ""
+                      }
+                      onChange={(ev) => choose(ev.target.value)}
+                    >
+                      <option value="">Escolher ataque</option>
+                      {weapons.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name} · {w.item?.damage || "dano da ficha"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {weapons.every((w) => w.id === "unarmed") && (
+                    <small>
+                      Sem arma cadastrada. Adicione uma em Armas na ficha ou use
+                      o ataque desarmado.
+                    </small>
+                  )}
+                  {special && selected?.effect === "attack" && (
+                    <button
+                      onClick={() => {
+                        setPreparedWeapon(selected.id);
+                        setCategory("powers");
+                        choose(special.id);
+                      }}
+                    >
+                      Preparar Ataque Especial com {selected.name}
+                    </button>
+                  )}
+                </div>
+              )}
+              {actionRituals.length > 0 && (
                 <label>
-                  Buscar habilidade ou poder
-                  <input
-                    value={powerSearch}
-                    onChange={(ev) => { setPowerSearch(ev.target.value); choose(""); }}
-                    placeholder="Nome da habilidade"
-                  />
-                </label>
-                <label>
-                  Mostrar
+                  Ritual desta ação
                   <select
-                    value={powerGroup}
-                    onChange={(ev) => {
-                      setPowerGroup(ev.target.value);
-                      choose("");
-                    }}
+                    value={
+                      actionRituals.some((r) => r.id === optionId)
+                        ? optionId
+                        : ""
+                    }
+                    onChange={(ev) => choose(ev.target.value)}
                   >
-                    <option value="all">Todos</option>
-                    <option value="abilities">Habilidades de trilha</option>
-                    <option value="powers">
-                      Poderes e habilidades de classe/origem
-                    </option>
+                    <option value="">Escolher ritual</option>
+                    {actionRituals.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
                   </select>
                 </label>
+              )}
+              <div className="arena-option-grid">
+                {visibleOptions.map((o) => (
+                  <button
+                    key={o.id}
+                    aria-pressed={optionId === o.id}
+                    className={optionId === o.id ? "selected" : ""}
+                    onClick={() => choose(o.id)}
+                  >
+                    <strong>{o.name}</strong>
+                    <small>
+                      {o.power?.outsideCombat
+                        ? "Fora do combate"
+                        : o.power?.viaAction
+                          ? "Usar junto à ação"
+                          : o.power?.passive
+                            ? "Passivo · automático"
+                            : o.power?.blocked
+                              ? "Conferir regra"
+                              : o.pe
+                                ? `${o.pe} ${agent?.determination ? "PD" : "PE"}`
+                                : actionLabels[o.action]}
+                      {o.consume ? " · consome 1 item" : ""}
+                    </small>
+                  </button>
+                ))}
               </div>
-            )}
-            <div className="arena-option-grid">
-              {visibleOptions.map((o) => (
-                <button
-                  key={o.id}
-                  aria-pressed={optionId === o.id}
-                  className={optionId === o.id ? "selected" : ""}
-                  onClick={() => choose(o.id)}
-                >
-                  <strong>{o.name}</strong>
-                  <small>
-                    {o.power?.outsideCombat
-                      ? "Fora do combate"
-                      : o.power?.viaAction
-                        ? "Usar junto à ação"
-                        : o.power?.passive
-                          ? "Passivo · automático"
-                          : o.power?.blocked
-                            ? "Conferir regra"
-                            : o.pe
-                              ? `${o.pe} ${agent?.determination ? "PD" : "PE"}`
-                              : actionLabels[o.action]}
-                    {o.consume ? " · consome 1 item" : ""}
-                  </small>
-                </button>
-              ))}
-            </div>
-            {!visibleOptions.length && (
-              <p className="muted">
-                Nenhuma ação deste tipo disponível na ficha.
-              </p>
-            )}
-            {selected && (
-              <div className="arena-action-detail">
-                <h3>{selected.name}</h3>
-                {selected.item && <ItemArtwork item={selected.item} />}
-                <details>
-                  <summary>Regra e alcance</summary>
-                  <p className="preserve">{selected.description}</p>
-                </details>
-                {selected.power && selected.item && agent && (
-                  <CombatPowerControls
-                    rule={selected.power}
-                    item={selected.item}
-                    agent={agent}
-                    value={
-                      selected.power.special === "moshPit"
-                        ? {
-                            ...powerSelection,
-                            steps: Math.max(1, Math.min(5, targets.length)),
-                          }
-                        : powerSelection
-                    }
-                    onChange={setPowerSelection}
-                  />
+              {!visibleOptions.length &&
+                !actionRituals.length &&
+                !(category === "standard" && weapons.length) && (
+                  <p className="muted">
+                    Nenhuma ação deste tipo disponível na ficha.
+                  </p>
                 )}
-                {selected.power?.enemyChoice && (
-                  <label>
-                    {selected.power.special === "moshPit"
-                      ? "Inimigo cercado"
-                      : "Alvo da habilidade"}
-                    <select
-                      value={powerSelection.enemyId || ""}
-                      onChange={(ev) =>
-                        setPowerSelection({
-                          ...powerSelection,
-                          enemyId: ev.target.value,
-                        })
-                      }
-                    >
-                      <option value="">Selecione o inimigo</option>
-                      {combat.participants
-                        .filter(
-                          (t) => t.id !== mine?.id && !targets.includes(t.id),
-                        )
-                        .map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )}
-                {selected.rule && (
-                  <small>Efeito configurado pelo mestre.</small>
-                )}
-                {selected.target !== "none" && selected.target !== "self" && (
-                  <label>
-                    {multi ? "Alvos (selecione um ou mais)" : "Alvo"}
-                    <select
-                      multiple={multi}
-                      value={multi ? targets : targets[0] || ""}
-                      onChange={(ev) =>
-                        setTargets(
-                          Array.from(
-                            ev.target.selectedOptions,
-                            (o) => o.value,
-                          ).filter(Boolean),
-                        )
-                      }
-                    >
-                      {!multi && (
-                        <option value="">
-                          Selecione um token ou escolha aqui
-                        </option>
-                      )}
-                      {combat.participants
-                        .filter((t) => selected.target !== "ally" || t.isAgent)
-                        .map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                            {t.mine ? " · você" : ""}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )}
-                {selected.target === "self" && <p>Alvo: você.</p>}
-                {["cicatrizacao", "velocidade mortal"].includes(name) && (
-                  <label>
-                    Versão
-                    <select
-                      value={variant}
-                      onChange={(ev) =>
-                        setVariant(ev.target.value as typeof variant)
-                      }
-                    >
-                      <option value="base">
-                        {name === "velocidade mortal"
-                          ? "Básica · +1 movimento por turno"
-                          : "Básica"}
-                      </option>
-                      <option value="discente">
-                        {name === "velocidade mortal"
-                          ? "Discente · +1 padrão por turno"
-                          : "Discente"}
-                      </option>
-                    </select>
-                  </label>
-                )}
-                {name === "paramedico" && agent && (
-                  <label>
-                    Ampliação de cura
-                    <select
-                      value={boost}
-                      onChange={(ev) => setBoost(Number(ev.target.value))}
-                    >
-                      {Array.from(
-                        { length: medicBoostLimit(agent) + 1 },
-                        (_, n) => (
-                          <option key={n} value={n}>
-                            {2 + n}d10 · {2 + n}{" "}
-                            {agent.determination ? "PD" : "PE"}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                )}
-                {name === "surto de adrenalina" && (
-                  <label>
-                    Ação adicional
-                    <select
-                      value={grant}
-                      onChange={(ev) =>
-                        setGrant(ev.target.value as typeof grant)
-                      }
-                    >
-                      <option value="standard">Padrão</option>
-                      <option value="move">Movimento</option>
-                    </select>
-                  </label>
-                )}
-                {agent &&
-                  selected.effect === "attack" &&
-                  hasPower(agent, "Ataque Extra") && (
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={extraAttack}
-                        onChange={(ev) => {
-                          setExtraAttack(ev.target.checked);
-                          setConfirmedHit("");
-                        }}
-                      />{" "}
-                      Ataque Extra · +2 pontos, uma vez por rodada após atacar
-                    </label>
+              {selected && (
+                <div className="arena-action-detail">
+                  <h3>{selected.name}</h3>
+                  {selected.item?.kind === "Ritual" && !selected.rule && (
+                    <p>
+                      {ritualTableRule(combatRuleName(selected.item))?.guide}
+                    </p>
                   )}
-                {followUp && agent && (
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={following}
-                      onChange={(ev) => {
-                        setConfirmedHit(
-                          ev.target.checked ? followUp.hitId : "",
-                        );
-                        setExtraAttack(false);
-                      }}
+                  {selected.item && <ItemArtwork item={selected.item} />}
+                  <details>
+                    <summary>Regra e alcance</summary>
+                    <p className="preserve">{selected.description}</p>
+                  </details>
+                  {selected.power && selected.item && agent && (
+                    <CombatPowerControls
+                      rule={selected.power}
+                      item={selected.item}
+                      agent={agent}
+                      value={
+                        selected.power.special === "moshPit"
+                          ? {
+                              ...powerSelection,
+                              steps: Math.max(1, Math.min(5, targets.length)),
+                            }
+                          : powerSelection
+                      }
+                      onChange={setPowerSelection}
                     />
-                    Segurar o Gatilho · confirmo que acertei o ataque anterior.
-                    Atacar o mesmo alvo por {followUp.cost}{" "}
-                    {agent.determination ? "PD" : "PE"}.
-                  </label>
-                )}
-                {agent &&
-                  selected.item?.kind === "Ritual" &&
-                  hasPower(agent, "Acelerar Ritual", combat.rules) && (
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={accelerate}
-                        onChange={(ev) => setAccelerate(ev.target.checked)}
-                      />{" "}
-                      Acelerar Ritual · ação livre, +4 pontos
-                    </label>
                   )}
-                {selected.effect === "custom" && agent && (
-                  <label>
-                    Teste de perícia (opcional)
-                    <select
-                      value={customSkill}
-                      onChange={(ev) => {
-                        const skill = ev.target.value;
-                        setCustomSkill(skill);
-                        if (skill) {
-                          const count =
-                            effectiveAttributes(agent)[
-                              combatSkillAttribute(agent, skill)
-                            ];
-                          setAttackDice(
-                            `${count || 2}d20+${skillBonus(agent, skill).total}`,
-                          );
-                          setAttackMode(count ? "highest" : "lowest");
-                        }
-                      }}
-                    >
-                      <option value="">Sem teste</option>
-                      {Object.keys(skillAttributes).map((skill) => (
-                        <option key={skill}>{skill}</option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                {(selected.effect === "attack" ||
-                  (selected.effect === "custom" && !!customSkill) ||
-                  selected.effect === "investigate") && (
-                  <div className="arena-dice-inputs">
+                  {selected.power?.special === "specialAttack" && (
                     <label>
-                      Dados do{" "}
-                      {selected.effect === "attack" ? "ataque" : "teste"}
-                      <input
-                        aria-label="Dados do ataque ou teste"
-                        value={attackDice}
-                        maxLength={40}
-                        placeholder="Ex.: 3d20+5"
-                        onChange={(ev) => setAttackDice(ev.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Resultado dos d20
+                      Arma para o ataque
                       <select
-                        value={attackMode}
-                        onChange={(ev) =>
-                          setAttackMode(ev.target.value as AttackMode)
-                        }
+                        value={preparedWeapon || weapons[0]?.id || ""}
+                        onChange={(ev) => setPreparedWeapon(ev.target.value)}
                       >
-                        <option value="highest">Usar o maior dado</option>
-                        <option value="lowest">Usar o menor dado</option>
+                        {weapons.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.name}
+                          </option>
+                        ))}
                       </select>
                     </label>
-                    <p className="hint">
-                      Informe os dados base. Os bônus de habilidades são somados
-                      automaticamente e o dano é uma etapa separada.
-                    </p>
-                  </div>
-                )}
-                <label>
-                  {selected.effect === "custom"
-                    ? "Descreva a ação avulsa (obrigatório)"
-                    : "Descrição da ação (opcional)"}
-                  <input
-                    value={note}
-                    maxLength={300}
-                    onChange={(ev) => setNote(ev.target.value)}
-                    placeholder="Deslocamento, alcance ou detalhe da cena"
-                  />
-                </label>
-                <p className="hint">
-                  {effectiveAction && actionLabels[effectiveAction]} ·{" "}
-                  {costTotal} {agent?.determination ? "PD" : "PE"}
-                  {selected.effect === "attack"
-                    ? " · o mestre confirma o dano final"
-                    : ""}
-                </p>
-                <button
-                  className="primary"
-                  disabled={
-                    (!!selected.power?.enemyChoice &&
-                      !powerSelection.enemyId) ||
-                    !!selected.power?.viaAction ||
-                    !!selected.power?.passive ||
-                    !!selected.power?.blocked ||
-                    ((!!selected.power?.weaponChoice ||
-                      !!selected.power?.ritualChoice) &&
-                      !powerSelection.weaponId) ||
-                    (!!selected.power?.condition &&
-                      !powerSelection.confirmed) ||
-                    (!!selected.power?.choices?.length &&
-                      (selected.power.multiChoice
-                        ? !powerSelection.choices?.length
-                        : !powerSelection.choice)) ||
-                    !budget ||
-                    !effectiveAction ||
-                    !actionAvailable(
-                      budget,
-                      effectiveAction,
-                      selected.item?.kind === "Ritual",
-                      selected.effect === "attack",
-                      !!selected.item &&
-                        weaponType(selected.item) === "Corpo a corpo",
-                      selected.effect === "move",
-                    ) ||
-                    (selected.target !== "none" && !targetList.length) ||
-                    (selected.effect === "custom" && !note.trim()) ||
-                    (["attack", "investigate"].includes(selected.effect) &&
-                      !attackDice.trim())
-                  }
-                  onClick={() =>
-                    onCommand({
-                      kind: "use",
-                      optionId: selected.id,
-                      targetIds: targetList,
-                      variant,
-                      boost,
-                      extraAttack,
-                      ...(following ? { followUpHitId: followUp.hitId } : {}),
-                      accelerate,
-                      ...(name === "surto de adrenalina" ? { grant } : {}),
-                      note,
-                      ...(selected.power && !selected.power.passive
-                        ? { power: powerSelection }
-                        : {}),
-                      ...(["attack", "investigate"].includes(selected.effect) ||
-                      (selected.effect === "custom" && customSkill)
-                        ? {
-                            attackDice,
-                            attackMode,
-                            ...(selected.effect === "custom"
-                              ? { skill: customSkill }
-                              : {}),
+                  )}
+                  {selected.power?.enemyChoice && (
+                    <label>
+                      {selected.power.special === "moshPit"
+                        ? "Inimigo cercado"
+                        : "Alvo da habilidade"}
+                      <select
+                        value={powerSelection.enemyId || ""}
+                        onChange={(ev) =>
+                          setPowerSelection({
+                            ...powerSelection,
+                            enemyId: ev.target.value,
+                          })
+                        }
+                      >
+                        <option value="">Selecione o inimigo</option>
+                        {combat.participants
+                          .filter(
+                            (t) => t.id !== mine?.id && !targets.includes(t.id),
+                          )
+                          .map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  )}
+                  {selected.rule && (
+                    <small>Efeito configurado pelo mestre.</small>
+                  )}
+                  {selected.target !== "none" && selected.target !== "self" && (
+                    <label>
+                      {multi ? "Alvos (selecione um ou mais)" : "Alvo"}
+                      <select
+                        multiple={multi}
+                        value={multi ? targets : targets[0] || ""}
+                        onChange={(ev) =>
+                          setTargets(
+                            Array.from(
+                              ev.target.selectedOptions,
+                              (o) => o.value,
+                            ).filter(Boolean),
+                          )
+                        }
+                      >
+                        {!multi && (
+                          <option value="">
+                            Selecione um token ou escolha aqui
+                          </option>
+                        )}
+                        {combat.participants
+                          .filter(
+                            (t) =>
+                              (selected.target !== "ally" || t.isAgent) &&
+                              !(selected.effect === "attack" && t.mine),
+                          )
+                          .map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                              {t.mine ? " · você" : ""}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  )}
+                  {selected.target === "self" && <p>Alvo: você.</p>}
+                  {["cicatrizacao", "velocidade mortal"].includes(name) && (
+                    <label>
+                      Versão
+                      <select
+                        value={variant}
+                        onChange={(ev) =>
+                          setVariant(ev.target.value as typeof variant)
+                        }
+                      >
+                        <option value="base">
+                          {name === "velocidade mortal"
+                            ? "Básica · +1 movimento por turno"
+                            : "Básica"}
+                        </option>
+                        <option value="discente">
+                          {name === "velocidade mortal"
+                            ? "Discente · +1 padrão por turno"
+                            : "Discente"}
+                        </option>
+                      </select>
+                    </label>
+                  )}
+                  {name === "paramedico" && agent && (
+                    <label>
+                      Ampliação de cura
+                      <select
+                        value={boost}
+                        onChange={(ev) => setBoost(Number(ev.target.value))}
+                      >
+                        {Array.from(
+                          { length: medicBoostLimit(agent) + 1 },
+                          (_, n) => (
+                            <option key={n} value={n}>
+                              {2 + n}d10 · {2 + n}{" "}
+                              {agent.determination ? "PD" : "PE"}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                  )}
+                  {name === "surto de adrenalina" && (
+                    <label>
+                      Ação adicional
+                      <select
+                        value={grant}
+                        onChange={(ev) =>
+                          setGrant(ev.target.value as typeof grant)
+                        }
+                      >
+                        <option value="standard">Padrão</option>
+                        <option value="move">Movimento</option>
+                      </select>
+                    </label>
+                  )}
+                  {agent &&
+                    selected.effect === "attack" &&
+                    hasPower(agent, "Ataque Extra") && (
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          checked={extraAttack}
+                          onChange={(ev) => {
+                            setExtraAttack(ev.target.checked);
+                            setConfirmedHit("");
+                          }}
+                        />{" "}
+                        Ataque Extra · +2 pontos, uma vez por rodada após atacar
+                      </label>
+                    )}
+                  {followUp && agent && (
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={following}
+                        onChange={(ev) => {
+                          setConfirmedHit(
+                            ev.target.checked ? followUp.hitId : "",
+                          );
+                          setExtraAttack(false);
+                        }}
+                      />
+                      Segurar o Gatilho · confirmo que acertei o ataque
+                      anterior. Atacar o mesmo alvo por {followUp.cost}{" "}
+                      {agent.determination ? "PD" : "PE"}.
+                    </label>
+                  )}
+                  {agent &&
+                    selected.item?.kind === "Ritual" &&
+                    hasPower(agent, "Acelerar Ritual", combat.rules) && (
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          checked={accelerate}
+                          onChange={(ev) => setAccelerate(ev.target.checked)}
+                        />{" "}
+                        Acelerar Ritual · ação livre, +4 pontos
+                      </label>
+                    )}
+                  {selected.effect === "custom" && agent && (
+                    <label>
+                      Teste de perícia (opcional)
+                      <select
+                        value={customSkill}
+                        onChange={(ev) => {
+                          const skill = ev.target.value;
+                          setCustomSkill(skill);
+                          if (skill) {
+                            const count =
+                              effectiveAttributes(agent)[
+                                combatSkillAttribute(agent, skill)
+                              ];
+                            setAttackDice(
+                              `${count || 2}d20+${skillBonus(agent, skill).total}`,
+                            );
+                            setAttackMode(count ? "highest" : "lowest");
                           }
-                        : {}),
-                    })
-                  }
+                        }}
+                      >
+                        <option value="">Sem teste</option>
+                        {Object.keys(skillAttributes).map((skill) => (
+                          <option key={skill}>{skill}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {(selected.effect === "attack" ||
+                    (selected.effect === "custom" && !!customSkill) ||
+                    selected.effect === "investigate") && (
+                    <div className="arena-dice-inputs">
+                      <label>
+                        Dados do{" "}
+                        {selected.effect === "attack" ? "ataque" : "teste"}
+                        <input
+                          aria-label="Dados do ataque ou teste"
+                          value={attackDice}
+                          maxLength={40}
+                          placeholder="Ex.: 3d20+5"
+                          onChange={(ev) => setAttackDice(ev.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Resultado dos d20
+                        <select
+                          value={attackMode}
+                          onChange={(ev) =>
+                            setAttackMode(ev.target.value as AttackMode)
+                          }
+                        >
+                          <option value="highest">Usar o maior dado</option>
+                          <option value="lowest">Usar o menor dado</option>
+                        </select>
+                      </label>
+                      <p className="hint">
+                        Informe os dados base. Os bônus de habilidades são
+                        somados automaticamente e o dano é uma etapa separada.
+                      </p>
+                    </div>
+                  )}
+                  <label>
+                    {selected.effect === "custom"
+                      ? "Descreva a ação avulsa (obrigatório)"
+                      : "Descrição da ação (opcional)"}
+                    <input
+                      value={note}
+                      maxLength={300}
+                      onChange={(ev) => setNote(ev.target.value)}
+                      placeholder="Deslocamento, alcance ou detalhe da cena"
+                    />
+                  </label>
+                  <p className="hint">
+                    {effectiveAction && actionLabels[effectiveAction]} ·{" "}
+                    {costTotal} {agent?.determination ? "PD" : "PE"}
+                    {selected.effect === "attack"
+                      ? " · o mestre confirma o dano final"
+                      : ""}
+                  </p>
+                  <button
+                    className="primary"
+                    disabled={
+                      (!!selected.power?.enemyChoice &&
+                        !powerSelection.enemyId) ||
+                      !!selected.power?.viaAction ||
+                      !!selected.power?.passive ||
+                      !!selected.power?.blocked ||
+                      ((!!selected.power?.weaponChoice ||
+                        !!selected.power?.ritualChoice) &&
+                        !powerSelection.weaponId) ||
+                      (!!selected.power?.condition &&
+                        !powerSelection.confirmed) ||
+                      (!!selected.power?.choices?.length &&
+                        (selected.power.multiChoice
+                          ? !powerSelection.choices?.length
+                          : !powerSelection.choice)) ||
+                      !budget ||
+                      !effectiveAction ||
+                      !actionAvailable(
+                        budget,
+                        effectiveAction,
+                        selected.item?.kind === "Ritual",
+                        selected.effect === "attack",
+                        !!selected.item &&
+                          weaponType(selected.item) === "Corpo a corpo",
+                        selected.effect === "move",
+                      ) ||
+                      (selected.target !== "none" && !targetList.length) ||
+                      (selected.effect === "custom" && !note.trim()) ||
+                      (["attack", "investigate"].includes(selected.effect) &&
+                        !attackDice.trim())
+                    }
+                    onClick={() => {
+                      if (selected.power?.special === "specialAttack")
+                        awaiting.current = {
+                          last: combat.events?.at(-1)?.id,
+                          weapon: preparedWeapon || weapons[0]?.id || "",
+                        };
+                      onCommand({
+                        kind: "use",
+                        optionId: selected.id,
+                        targetIds: targetList,
+                        variant,
+                        boost,
+                        extraAttack,
+                        ...(following ? { followUpHitId: followUp.hitId } : {}),
+                        accelerate,
+                        ...(name === "surto de adrenalina" ? { grant } : {}),
+                        note,
+                        ...(selected.power && !selected.power.passive
+                          ? { power: powerSelection }
+                          : {}),
+                        ...(["attack", "investigate"].includes(
+                          selected.effect,
+                        ) ||
+                        (selected.effect === "custom" && customSkill)
+                          ? {
+                              attackDice,
+                              attackMode,
+                              ...(selected.effect === "custom"
+                                ? { skill: customSkill }
+                                : {}),
+                            }
+                          : {}),
+                      });
+                    }}
+                  >
+                    {busy
+                      ? "Rolando / registrando…"
+                      : selected.effect === "attack"
+                        ? "Rolar ataque"
+                        : selected.effect === "investigate"
+                          ? "Rolar Investigação"
+                          : selected.item?.kind === "Ritual"
+                            ? "Executar ritual"
+                            : "Confirmar ação"}
+                    <ArrowRight size={17} />
+                  </button>
+                </div>
+              )}
+            </fieldset>
+            {error && (
+              <p role="alert" className="hint arena-error">
+                {error}
+              </p>
+            )}
+            {mine && (
+              <div className="arena-delay">
+                <button
+                  className="arena-delay-button"
+                  aria-expanded={delayOpen}
+                  disabled={!delayAllowed || !laterAllies.length}
+                  onClick={() => setDelayOpen((v) => !v)}
                 >
-                  {busy
-                    ? "Rolando / registrando…"
-                    : selected.effect === "attack"
-                      ? "Rolar ataque"
-                      : selected.effect === "investigate"
-                        ? "Rolar Investigação"
-                        : selected.item?.kind === "Ritual"
-                          ? "Executar ritual"
-                          : "Confirmar ação"}
-                  <ArrowRight size={17} />
+                  Atrasar ação
                 </button>
+                <small>
+                  Antes de agir: passe para depois de um aliado. A nova posição
+                  vale até o fim do combate.
+                </small>
+                {delayOpen && (
+                  <form
+                    onSubmit={(ev) => {
+                      ev.preventDefault();
+                      if (afterId) onCommand({ kind: "delay", afterId });
+                    }}
+                  >
+                    <label>
+                      Agir depois de
+                      <select
+                        value={afterId}
+                        onChange={(ev) => setAfterId(ev.target.value)}
+                        required
+                      >
+                        <option value="">Selecione um aliado</option>
+                        {laterAllies.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} · iniciativa {t.initiative}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      className="arena-delay-button"
+                      disabled={
+                        !delayAllowed ||
+                        !laterAllies.some((t) => t.id === afterId)
+                      }
+                      type="submit"
+                    >
+                      Confirmar atraso permanente neste combate
+                    </button>
+                  </form>
+                )}
               </div>
             )}
-          </fieldset>
-          {error && (
-            <p role="alert" className="hint arena-error">
-              {error}
-            </p>
-          )}
-          {mine && (
-            <div className="arena-delay">
+            {mine && (
               <button
-                className="arena-delay-button"
-                aria-expanded={delayOpen}
-                disabled={!delayAllowed || !laterAllies.length}
-                onClick={() => setDelayOpen((v) => !v)}
+                className="arena-end"
+                disabled={
+                  !canAct || upkeep.length > 0 || pendingDamage.length > 0
+                }
+                onClick={() => onCommand({ kind: "end" })}
               >
-                Atrasar ação
+                Concluir meu turno
+                <ArrowRight size={17} />
               </button>
-              <small>
-                Antes de agir: passe para depois de um aliado. A nova posição
-                vale até o fim do combate.
-              </small>
-              {delayOpen && (
-                <form
-                  onSubmit={(ev) => {
-                    ev.preventDefault();
-                    if (afterId) onCommand({ kind: "delay", afterId });
-                  }}
-                >
-                  <label>
-                    Agir depois de
-                    <select
-                      value={afterId}
-                      onChange={(ev) => setAfterId(ev.target.value)}
-                      required
-                    >
-                      <option value="">Selecione um aliado</option>
-                      {laterAllies.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} · iniciativa {t.initiative}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    className="arena-delay-button"
-                    disabled={
-                      !delayAllowed ||
-                      !laterAllies.some((t) => t.id === afterId)
-                    }
-                    type="submit"
-                  >
-                    Confirmar atraso permanente neste combate
-                  </button>
-                </form>
-              )}
-            </div>
-          )}
-          {mine && (
-            <button
-              className="arena-end"
-              disabled={
-                !canAct || upkeep.length > 0 || pendingDamage.length > 0
-              }
-              onClick={() => onCommand({ kind: "end" })}
-            >
-              Concluir meu turno
-              <ArrowRight size={17} />
-            </button>
-          )}
-          {!master && (
-            <p className="hint">
-              O mestre controla a cena e pode pausar, ajustar efeitos e corrigir
-              resultados.
-            </p>
-          )}
-        </section>
-        <CombatEvents events={combat.events || []} />
+            )}
+            {!master && (
+              <p className="hint">
+                O mestre controla a cena e pode pausar, ajustar efeitos e
+                corrigir resultados.
+              </p>
+            )}
+          </section>
+        )}
+        <CombatEvents
+          events={combat.events || []}
+          resolve={resolve}
+          disabled={busy}
+        />
       </div>
     </div>
   );
