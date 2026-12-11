@@ -2,7 +2,15 @@
 import { ALTERNATE_FACE_ENABLED } from "@/lib/features";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, ArrowRight } from "lucide-react";
+import {
+  Plus,
+  ArrowRight,
+  Swords,
+  UsersRound,
+  Eye,
+  NotebookPen,
+  Star,
+} from "lucide-react";
 import { useGame } from "./game-shell";
 import dynamic from "next/dynamic";
 import { useAct } from "./act-session";
@@ -30,10 +38,23 @@ import {
 import { startVisiblePolling } from "@/lib/polling";
 import { campaignBonds, registerBondRoster } from "@/lib/campaign-bonds";
 import { combatMasterKey } from "@/lib/shared-combat";
+const areas = [
+  ["Combate", Swords],
+  ["Reputação", Star],
+  ["Melancolia", Eye],
+  ["Elenco", UsersRound],
+  ["Campanha", NotebookPen],
+] as const;
+type Area = (typeof areas)[number][0];
 export default function Campaigns() {
   const act = useAct();
+  const [area, setArea] = useState<Area>("Combate");
   useEffect(() => {
-    setSelected(new URLSearchParams(window.location.search).get("ato"));
+    const ato = new URLSearchParams(window.location.search).get("ato");
+    if (ato) {
+      setSelected(ato);
+      setArea("Reputação");
+    }
   }, []);
   const game = useGame(),
     [edit, setEdit] = useState<Campaign | null>(null),
@@ -43,16 +64,19 @@ export default function Campaigns() {
     [seenAt, setSeenAt] = useState(""),
     [busyId, setBusyId] = useState<string | null>(null),
     [feedError, setFeedError] = useState(""),
-    c = game.state.campaigns.find((x) => x.id === selected);
+    c =
+      game.state.campaigns.find((x) => x.id === selected) ||
+      game.state.campaigns[0];
+  const campaignId = c?.id;
   const participantIds = game.state.agents
-    .filter((a) => a.campaign_id === selected)
+    .filter((a) => a.campaign_id === campaignId)
     .map((a) => a.id)
     .sort()
     .join(",");
   useEffect(() => {
-    if (!selected || !game.ready || game.access.isPlayer) return;
+    if (!campaignId || !game.ready || game.access.isPlayer) return;
     let active = true;
-    setSeenAt(localStorage.getItem(`fenix.alternate.seen.${selected}`) || "");
+    setSeenAt(localStorage.getItem(`fenix.alternate.seen.${campaignId}`) || "");
     const subscriptions = participantIds
       .split(",")
       .filter(Boolean)
@@ -114,7 +138,7 @@ export default function Campaigns() {
       active = false;
       stop();
     };
-  }, [selected, game.ready, game.access.isPlayer, participantIds]);
+  }, [campaignId, game.ready, game.access.isPlayer, participantIds]);
 
   async function enableAlternate(agentId: string, campaign: Campaign) {
     if (!ALTERNATE_FACE_ENABLED || !isApocalypsisCampaign(campaign)) return;
@@ -308,15 +332,30 @@ export default function Campaigns() {
       </div>
     );
   return (
-    <div className="page">
-      <div className="page-heading">
+    <div className="page gm-workspace">
+      <header className="gm-workspace-header">
         <div>
-          <p className="eyebrow">SUAS MESAS</p>
-          <h1>Campanhas</h1>
-          <p>Organize os personagens e as anotações deste navegador.</p>
+          <h1>Mesa do mestre</h1>
+          {game.state.campaigns.length > 0 && (
+            <label className="gm-campaign-select">
+              Campanha
+              <select
+                value={campaignId || ""}
+                onChange={(event) => {
+                  setSelected(event.target.value);
+                  setArea("Combate");
+                }}
+              >
+                {game.state.campaigns.map((table) => (
+                  <option key={table.id} value={table.id}>
+                    {table.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         <button
-          className="primary"
           onClick={() =>
             setEdit({
               id: crypto.randomUUID(),
@@ -328,184 +367,206 @@ export default function Campaigns() {
             })
           }
         >
-          <Plus size={17} />
-          Nova campanha
+          <Plus size={16} /> Nova campanha
         </button>
-      </div>
-      <div className="campaign-layout">
-        <div>
-          {game.state.campaigns.map((x) => (
-            <button
-              key={x.id}
-              className="campaign-entry"
-              onClick={() => setSelected(x.id)}
-            >
-              <strong>{x.name}</strong>
-              <ArrowRight size={17} />
-            </button>
-          ))}
-        </div>
-        {c ? (
-          <section className="panel">
-            <h2>{c.name}</h2>
-            <p className="prose">{c.description}</p>
-            <a className="gm-combat-jump" href="#combate-da-campanha">Abrir painel de combate ↓</a>
-            <ActMaster key={c.id} id={c.id} />
-            <button onClick={() => setEdit(c)}>Editar campanha</button>
-            <button
-              disabled={busyId === c.id}
-              onClick={() => void syncBondRoster(c)}
-            >
-              Sincronizar elenco para relações
-            </button>
-            <button
-              disabled={busyId === c.id}
-              onClick={() => void finishRelationScene(c)}
-            >
-              Encerrar relações da cena
-            </button>
-            <h3>Personagens</h3>
-            {game.state.agents
-              .filter((a) => a.campaign_id === c.id)
-              .map((a) => (
-                <div className="campaign-face-row" key={a.id}>
-                  <Link className="campaign-agent" href={"/agentes/" + a.id}>
-                    <span>
-                      {a.name}
-                      <small>{a.className}</small>
-                    </span>
-                    <ArrowRight size={17} />
-                  </Link>
-                  {ALTERNATE_FACE_ENABLED &&
-                    isApocalypsisCampaign(c) &&
-                    !game.access.isPlayer &&
-                    (a.alternate ? (
-                      <button
-                        disabled={busyId === a.id}
-                        title="Inclui rituais elegíveis adicionados depois da liberação e seleciona metade dos poderes originais; preserva outras edições."
-                        onClick={() => void refreshInheritance(a.id, c)}
-                      >
-                        {busyId === a.id
-                          ? "Atualizando…"
-                          : "Atualizar herança NEX 35"}
-                      </button>
-                    ) : (
-                      <button
-                        disabled={busyId === a.id}
-                        onClick={() => void enableAlternate(a.id, c)}
-                      >
-                        {busyId === a.id ? "Liberando…" : "Liberar face NEX 35"}
-                      </button>
-                    ))}
-                  {!game.access.isPlayer &&
-                    (a.nex === 35 ||
-                      (ALTERNATE_FACE_ENABLED &&
-                        a.alternate?.face.nex === 35)) && (
-                      <div className="campaign-infection-action">
-                        <small>
-                          Infecção:{" "}
-                          {infections[a.id]?.enabled
-                            ? `${infections[a.id].value}/100`
-                            : "não liberada"}
-                        </small>
+      </header>
+      {c ? (
+        <div key={c.id}>
+          <nav className="gm-workspace-nav" aria-label="Ferramentas do mestre">
+            {areas.map(([name, Icon]) => (
+              <button
+                key={name}
+                aria-pressed={area === name}
+                onClick={() => setArea(name)}
+              >
+                <Icon size={17} />
+                {name}
+              </button>
+            ))}
+          </nav>
+          <section hidden={area !== "Combate"} className="gm-pane">
+            <CampaignCombat campaignId={c.id} />
+          </section>
+          <ActMaster
+            id={c.id}
+            area={area === "Reputação" || area === "Melancolia" ? area : null}
+          />
+          {area === "Elenco" && (
+            <section className="panel gm-pane">
+              <h2>Elenco</h2>
+              <details className="gm-disclosure">
+                <summary>Relações entre personagens</summary>
+                <div className="actions">
+                  <button
+                    disabled={busyId === c.id}
+                    onClick={() => void syncBondRoster(c)}
+                  >
+                    Sincronizar elenco para relações
+                  </button>
+                  <button
+                    disabled={busyId === c.id}
+                    onClick={() => void finishRelationScene(c)}
+                  >
+                    Encerrar relações da cena
+                  </button>
+                </div>
+              </details>
+              {!game.state.agents.some((a) => a.campaign_id === c.id) && (
+                <p>
+                  Vincule os personagens a esta campanha pelo editor de ficha.
+                </p>
+              )}
+              {game.state.agents
+                .filter((a) => a.campaign_id === c.id)
+                .map((a) => (
+                  <div className="campaign-face-row" key={a.id}>
+                    <Link className="campaign-agent" href={"/agentes/" + a.id}>
+                      <span>
+                        {a.name}
+                        <small>{a.className}</small>
+                      </span>
+                      <ArrowRight size={17} />
+                    </Link>
+                    {ALTERNATE_FACE_ENABLED &&
+                      isApocalypsisCampaign(c) &&
+                      !game.access.isPlayer &&
+                      (a.alternate ? (
                         <button
                           disabled={busyId === a.id}
-                          onClick={() =>
-                            void setInfectionEnabled(
-                              a.id,
-                              c,
-                              !infections[a.id]?.enabled,
-                            )
-                          }
+                          title="Inclui rituais elegíveis adicionados depois da liberação e seleciona metade dos poderes originais; preserva outras edições."
+                          onClick={() => void refreshInheritance(a.id, c)}
                         >
                           {busyId === a.id
-                            ? "Salvando…"
-                            : infections[a.id]?.enabled
-                              ? "Desativar Infecção"
-                              : "Liberar Infecção"}
+                            ? "Atualizando…"
+                            : "Atualizar herança NEX 35"}
                         </button>
-                      </div>
-                    )}
-                </div>
-              ))}
-            {ALTERNATE_FACE_ENABLED &&
-              isApocalypsisCampaign(c) &&
-              !game.access.isPlayer && (
-                <section
-                  className="alternate-feed"
-                  aria-label="Alterações da face NEX 35"
-                >
-                  <div className="section-title">
-                    <h3>Alterações da face NEX 35</h3>
-                    {events.some((event) => event.created_at > seenAt) && (
-                      <button
-                        onClick={() => {
-                          const date = events[0].created_at;
-                          localStorage.setItem(
-                            `fenix.alternate.seen.${c.id}`,
-                            date,
-                          );
-                          setSeenAt(date);
-                        }}
-                      >
-                        Marcar como lidas (
-                        {
-                          events.filter((event) => event.created_at > seenAt)
-                            .length
-                        }
-                        )
-                      </button>
-                    )}
+                      ) : (
+                        <button
+                          disabled={busyId === a.id}
+                          onClick={() => void enableAlternate(a.id, c)}
+                        >
+                          {busyId === a.id
+                            ? "Liberando…"
+                            : "Liberar face NEX 35"}
+                        </button>
+                      ))}
+                    {!game.access.isPlayer &&
+                      (a.nex === 35 ||
+                        (ALTERNATE_FACE_ENABLED &&
+                          a.alternate?.face.nex === 35)) && (
+                        <div className="campaign-infection-action">
+                          <small>
+                            Infecção:{" "}
+                            {infections[a.id]?.enabled
+                              ? `${infections[a.id].value}/100`
+                              : "não liberada"}
+                          </small>
+                          <button
+                            disabled={busyId === a.id}
+                            onClick={() =>
+                              void setInfectionEnabled(
+                                a.id,
+                                c,
+                                !infections[a.id]?.enabled,
+                              )
+                            }
+                          >
+                            {busyId === a.id
+                              ? "Salvando…"
+                              : infections[a.id]?.enabled
+                                ? "Desativar Infecção"
+                                : "Liberar Infecção"}
+                          </button>
+                        </div>
+                      )}
                   </div>
-                  <p className="hint">
-                    Atualização automática a cada 10 segundos para fichas
-                    compartilhadas com sua chave de mestre.
-                  </p>
-                  {feedError && (
-                    <p role="alert" className="error">
-                      {feedError}
+                ))}
+              {ALTERNATE_FACE_ENABLED &&
+                isApocalypsisCampaign(c) &&
+                !game.access.isPlayer && (
+                  <section
+                    className="alternate-feed"
+                    aria-label="Alterações da face NEX 35"
+                  >
+                    <div className="section-title">
+                      <h3>Alterações da face NEX 35</h3>
+                      {events.some((event) => event.created_at > seenAt) && (
+                        <button
+                          onClick={() => {
+                            const date = events[0].created_at;
+                            localStorage.setItem(
+                              `fenix.alternate.seen.${c.id}`,
+                              date,
+                            );
+                            setSeenAt(date);
+                          }}
+                        >
+                          Marcar como lidas (
+                          {
+                            events.filter((event) => event.created_at > seenAt)
+                              .length
+                          }
+                          )
+                        </button>
+                      )}
+                    </div>
+                    <p className="hint">
+                      Atualização automática a cada 10 segundos para fichas
+                      compartilhadas com sua chave de mestre.
                     </p>
-                  )}
-                  {events.length ? (
-                    events.slice(0, 30).map((event) => (
-                      <article
-                        key={event.id}
-                        className={
-                          event.created_at > seenAt ? "alternate-unread" : ""
-                        }
-                      >
-                        <strong>
-                          {game.state.agents.find(
-                            (a) => a.id === event.agent_id,
-                          )?.name || "Agente"}
-                        </strong>
-                        <span>
-                          {event.summary} ·{" "}
-                          {event.actor === "player" ? "jogador" : "mestre"}
-                        </span>
-                        <time dateTime={event.created_at}>
-                          {new Date(event.created_at).toLocaleString("pt-BR")}
-                        </time>
-                      </article>
-                    ))
-                  ) : (
-                    <p className="muted">
-                      Nenhuma edição registrada nessa face.
-                    </p>
-                  )}
-                </section>
-              )}
-            <CampaignCombat key={c.id} campaignId={c.id} />
-            <h3>Anotações</h3>
-            <p className="prose">{c.notes || "Nenhuma anotação."}</p>
-          </section>
-        ) : (
-          <section className="empty">
-            <h2>Selecione uma campanha</h2>
-            <p>As fichas continuam sendo o centro da sessão.</p>
-          </section>
-        )}
-      </div>
+                    {feedError && (
+                      <p role="alert" className="error">
+                        {feedError}
+                      </p>
+                    )}
+                    {events.length ? (
+                      events.slice(0, 30).map((event) => (
+                        <article
+                          key={event.id}
+                          className={
+                            event.created_at > seenAt ? "alternate-unread" : ""
+                          }
+                        >
+                          <strong>
+                            {game.state.agents.find(
+                              (a) => a.id === event.agent_id,
+                            )?.name || "Agente"}
+                          </strong>
+                          <span>
+                            {event.summary} ·{" "}
+                            {event.actor === "player" ? "jogador" : "mestre"}
+                          </span>
+                          <time dateTime={event.created_at}>
+                            {new Date(event.created_at).toLocaleString("pt-BR")}
+                          </time>
+                        </article>
+                      ))
+                    ) : (
+                      <p className="muted">
+                        Nenhuma edição registrada nessa face.
+                      </p>
+                    )}
+                  </section>
+                )}
+            </section>
+          )}
+          {area === "Campanha" && (
+            <section className="panel gm-pane">
+              <div className="section-title">
+                <h2>{c.name}</h2>
+                <button onClick={() => setEdit(c)}>Editar campanha</button>
+              </div>
+              <p className="prose">{c.description}</p>
+              <h3>Anotações</h3>
+              <p className="prose">{c.notes || "Nenhuma anotação."}</p>
+            </section>
+          )}
+        </div>
+      ) : (
+        <section className="empty">
+          <h2>Crie sua primeira campanha</h2>
+        </section>
+      )}
       {edit && (
         <CampaignEditor
           campaign={edit}

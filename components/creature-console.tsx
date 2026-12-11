@@ -145,11 +145,16 @@ export default function CreatureConsole({
   showSheet?: (id: string) => void;
 }) {
   const { allThreats } = useGame(),
-    [choice, setChoice] = useState("");
+    [choice, setChoice] = useState<{ turn: string; id: string } | null>(null);
   const creatures = encounter.participants.filter((p) => !p.agentId);
   const current = encounter.participants[encounter.turn];
+  const turn =
+    encounter.id + ":" + (encounter.turnSerial || 0) + ":" + current?.id;
   const selected =
-    creatures.find((p) => p.id === (fixedId || choice)) ||
+    creatures.find(
+      (p) =>
+        p.id === (fixedId || (choice?.turn === turn ? choice.id : undefined)),
+    ) ||
     creatures.find((p) => p.id === current?.id) ||
     creatures[0];
   const threat = allThreats.find((t) => t.id === selected?.threatId);
@@ -191,7 +196,7 @@ export default function CreatureConsole({
               Criatura em foco
               <select
                 value={selected.id}
-                onChange={(e) => setChoice(e.target.value)}
+                onChange={(e) => setChoice({ turn, id: e.target.value })}
               >
                 {creatures.map((p) => (
                   <option key={p.id} value={p.id}>

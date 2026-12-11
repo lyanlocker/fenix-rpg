@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Swords, SlidersHorizontal } from "lucide-react";
 import { useGame } from "./game-shell";
 import { Modal } from "./ui";
-import {ThreatDetails} from "./threats";
+import { ThreatDetails } from "./threats";
 import CreatureConsole from "./creature-console";
 import CombatManifestation from "./combat-manifestation";
 import CombatArena, { CombatEvents, type ArenaView } from "./combat-arena";
@@ -25,12 +25,16 @@ export default function MasterCombatRoom({
   agents,
   busy,
   onCommand,
-  sheetId,onSheet,
+  sheetId,
+  onSheet,
+  showCommands,
   save,
 }: {
   encounter: Encounter;
   agents: Agent[];
-  sheetId:string|null; onSheet:(id:string|null)=>void;
+  showCommands: boolean;
+  sheetId: string | null;
+  onSheet: (id: string | null) => void;
   busy: boolean;
   onCommand: (command: CombatCommand, actorId: string) => Promise<void>;
   save: (encounter: Encounter) => Promise<void>;
@@ -106,44 +110,49 @@ export default function MasterCombatRoom({
   return (
     <section className="master-arena-controls">
       <CombatManifestation events={view.events} />
-      {!open && consolePanel}
-      <div className="combat-toolbar">
-        <button disabled={!encounter.started} onClick={() => setOpen(true)}>
-          <Swords size={17} /> Sala interativa
-        </button>
-        <button onClick={() => setRules(true)}>
-          <SlidersHorizontal size={17} /> Efeitos de itens e habilidades
-        </button>
-        <small>
-          {
-            encounter.participants.filter(
-              (p) => p.agentId && p.playerAccess !== false,
-            ).length
-          }{" "}
-          jogadores selecionados
-        </small>
-      </div>
-      {error && (
-        <p role="alert" className="hint arena-error">
-          {error}
-        </p>
-      )}
-      {!!encounter.combat?.events.length && (
-        <details className="arena-master-log">
-          <summary>
-            Ações dos jogadores ·{" "}
-            {
-              encounter.combat.events.filter((e) => e.pending && !e.resolved)
-                .length
-            }{" "}
-            pendentes
-          </summary>
-          <CombatEvents
-            events={encounter.combat.events}
-            disabled={busy}
-            resolve={(c, id) => void act(c, id)}
-          />
-        </details>
+      {showCommands && (
+        <>
+          <div className="combat-toolbar">
+            <button disabled={!encounter.started} onClick={() => setOpen(true)}>
+              <Swords size={17} /> Sala interativa
+            </button>
+            <button onClick={() => setRules(true)}>
+              <SlidersHorizontal size={17} /> Efeitos de itens e habilidades
+            </button>
+            <small>
+              {
+                encounter.participants.filter(
+                  (p) => p.agentId && p.playerAccess !== false,
+                ).length
+              }{" "}
+              jogadores selecionados
+            </small>
+          </div>
+          {error && (
+            <p role="alert" className="hint arena-error">
+              {error}
+            </p>
+          )}
+          {!!encounter.combat?.events.length && (
+            <details className="arena-master-log">
+              <summary>
+                Ações dos jogadores ·{" "}
+                {
+                  encounter.combat.events.filter(
+                    (e) => e.pending && !e.resolved,
+                  ).length
+                }{" "}
+                pendentes
+              </summary>
+              <CombatEvents
+                events={encounter.combat.events}
+                disabled={busy}
+                resolve={(c, id) => void act(c, id)}
+              />
+            </details>
+          )}
+          {!open && consolePanel}
+        </>
       )}
       {open && (
         <Modal
@@ -243,10 +252,12 @@ function CombatRuleEditor({
             action: source.option?.action || "standard",
             pe: source.option?.pe ?? source.item.cost ?? 0,
             effect:
-              source.option?.effect === "heal" || source.option?.effect === "grant"
-                ? source.option.effect : source.item.kind === "Poder"
-                ? "power"
-                : "heal",
+              source.option?.effect === "heal" ||
+              source.option?.effect === "grant"
+                ? source.option.effect
+                : source.item.kind === "Poder"
+                  ? "power"
+                  : "heal",
             modifiers: source.option?.power?.modifiers || [],
             duration: source.option?.power?.duration || "attack",
             condition: source.option?.power?.condition || "",

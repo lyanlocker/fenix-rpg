@@ -1,6 +1,6 @@
 {
   "name": "fenix-rpg",
-  "version": "3.0.6",
+  "version": "3.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0",
@@ -10,7 +10,8 @@
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "audit:powers": "node --import tsx scripts/audit-combat-powers.ts"
+    "audit:powers": "node --import tsx scripts/audit-combat-powers.ts",
+    "audit:creatures": "node --import tsx scripts/audit-creatures.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "1.2.1",

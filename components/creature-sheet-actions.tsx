@@ -40,6 +40,7 @@ export default function CreatureSheetActions({
 }: Props) {
   const game = useGame(),
     [tab, setTab] = useState<(typeof tabs)[number][0]>("Ataques"),
+    [powerIndex, setPowerIndex] = useState(0),
     [target, setTarget] = useState(""),
     [formula, setFormula] = useState("1d20"),
     [sum, setSum] = useState(false),
@@ -52,6 +53,7 @@ export default function CreatureSheetActions({
       [threat],
     ),
     tests = useMemo(() => (threat ? creatureTests(threat) : {}), [threat]);
+  const selectedPower = powers[Math.min(powerIndex, powers.length - 1)];
   const disabled = busy || pending;
   async function send(cmd: CombatCommand) {
     if (lock.current || disabled) return;
@@ -108,6 +110,105 @@ export default function CreatureSheetActions({
       ...creatureDice(expression, damage),
       ...(applyDamage ? { applyDamage: true } : {}),
     });
+  }
+  function renderPower(p: (typeof powers)[number]) {
+    return (
+      <article key={powerIndex}>
+        <small>{p.timing}</small>
+        <strong>{p.name}</strong>
+        <details>
+          <summary>
+            <BookOpen size={15} /> Regra do poder
+          </summary>
+          <p>{p.text}</p>
+        </details>
+        <div>
+          {onAction && p.timing === "Presença" ? (
+            <form
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                const dc = Number(new FormData(ev.currentTarget).get("dc"));
+                void send({
+                  kind: "presence",
+                  resistance: { save: "Vontade", dc },
+                });
+              }}
+            >
+              <label>
+                DT de Vontade
+                <input
+                  type="number"
+                  name="dc"
+                  required
+                  min={1}
+                  max={999}
+                  defaultValue={p.text.match(/\bDT\s*(\d+)/i)?.[1]}
+                />
+              </label>
+              <button disabled={disabled}>Pedir Vontade a todos</button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() =>
+                void send({
+                  kind: "creaturePower",
+                  note: p.name.slice(0, 300),
+                })
+              }
+            >
+              {onAction ? "Registrar uso" : "Preparar poder"}
+            </button>
+          )}
+          {onAction &&
+            p.timing !== "Presença" &&
+            target &&
+            powerResistances(p.text).map((resistance) => (
+              <button
+                key={resistance.save + resistance.dc}
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  void send({
+                    kind: "creaturePower",
+                    note: p.name.slice(0, 300),
+                    resistance,
+                  })
+                }
+              >
+                Usar e testar {resistance.save} · DT {resistance.dc}
+              </button>
+            ))}
+          {onAction &&
+            !target &&
+            powerResistances(p.text).length > 0 &&
+            p.timing !== "Presença" && (
+              <p>Escolha um alvo para testar a resistência.</p>
+            )}
+          {powerDice(p.text).map((d) => (
+            <span className="gm-dice-pair" key={d}>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => roll(p.name + " · " + d, d, !isPool(d))}
+              >
+                Rolar {d}
+              </button>
+              {onAction && target && !isPool(d) && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => roll(p.name + " · " + d, d, true, true)}
+                >
+                  Propor {d} de dano aos PV
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      </article>
+    );
   }
   return (
     <section className="creature-sheet-actions" aria-label={"Ações de " + name}>
@@ -173,111 +274,52 @@ export default function CreatureSheetActions({
       )}
       {tab === "Poderes" && (
         <div className="creature-command-list">
-          {powers.map((p, i) => (
-            <article key={i}>
-              <small>{p.timing}</small>
-              <strong>{p.name}</strong>
-              <details>
-                <summary>
-                  <BookOpen size={15} /> Regra do poder
-                </summary>
-                <p>{p.text}</p>
-              </details>
-              <div>
-                {onAction && p.timing === "Presença" ? (
-                  <form
-                    onSubmit={(ev) => {
-                      ev.preventDefault();
-                      const dc = Number(
-                        new FormData(ev.currentTarget).get("dc"),
-                      );
-                      void send({
-                        kind: "presence",
-                        resistance: { save: "Vontade", dc },
-                      });
-                    }}
-                  >
-                    <label>
-                      DT de Vontade
-                      <input
-                        type="number"
-                        name="dc"
-                        required
-                        min={1}
-                        max={999}
-                        defaultValue={p.text.match(/\bDT\s*(\d+)/i)?.[1]}
-                      />
-                    </label>
-                    <button disabled={disabled}>Pedir Vontade a todos</button>
-                  </form>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() =>
-                      void send({
-                        kind: "creaturePower",
-                        note: p.name.slice(0, 300),
-                      })
-                    }
-                  >
-                    {onAction ? "Usar poder" : "Preparar poder"}
-                  </button>
-                )}
-                {onAction &&
-                  p.timing !== "Presença" &&
-                  target &&
-                  powerResistances(p.text).map((resistance) => (
-                    <button
-                      key={resistance.save + resistance.dc}
-                      type="button"
-                      disabled={disabled}
-                      onClick={() =>
-                        void send({
-                          kind: "creaturePower",
-                          note: p.name.slice(0, 300),
-                          resistance,
-                        })
-                      }
-                    >
-                      Usar e testar {resistance.save} · DT {resistance.dc}
-                    </button>
-                  ))}
-                {powerDice(p.text).map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => roll(p.name + " · " + d, d, !isPool(d))}
-                  >
-                    Rolar {d}
-                  </button>
-                ))}
-              </div>
-            </article>
-          ))}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const title = String(
-                new FormData(e.currentTarget).get("power") || "",
-              ).trim();
-              if (title) void send({ kind: "creaturePower", note: title });
-            }}
-          >
+          {powers.length > 0 ? (
             <label>
-              Outro poder da ficha
-              <input
-                name="power"
-                maxLength={150}
-                required
-                placeholder="Nome do poder"
-              />
+              Habilidade da criatura
+              <select
+                value={Math.min(powerIndex, powers.length - 1)}
+                onChange={(e) => setPowerIndex(Number(e.target.value))}
+              >
+                {powers.map((power, index) => (
+                  <option key={index} value={index}>
+                    {power.name} · {power.timing}
+                  </option>
+                ))}
+              </select>
             </label>
-            <button disabled={disabled}>
-              {onAction ? "Usar poder por nome" : "Preparar por nome"}
-            </button>
-          </form>
+          ) : (
+            <p>
+              A ficha não traz um poder identificado. Consulte o texto da
+              criatura ou registre a ação por nome.
+            </p>
+          )}
+          {selectedPower && renderPower(selectedPower)}
+          <details className="gm-disclosure">
+            <summary>Poder por nome</summary>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const title = String(
+                  new FormData(e.currentTarget).get("power") || "",
+                ).trim();
+                if (title) void send({ kind: "creaturePower", note: title });
+              }}
+            >
+              <label>
+                Outro poder da ficha
+                <input
+                  name="power"
+                  maxLength={150}
+                  required
+                  placeholder="Nome do poder"
+                />
+              </label>
+              <button disabled={disabled}>
+                {onAction ? "Usar poder por nome" : "Preparar por nome"}
+              </button>
+            </form>
+          </details>
         </div>
       )}
       {tab === "Testes e resistências" && (

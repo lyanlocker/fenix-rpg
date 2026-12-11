@@ -59,11 +59,15 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
   const [selected, setSelected] = useState<string | null>(null),
     [name, setName] = useState(""),
     [picker, setPicker] = useState<"threat" | "agent" | "manual" | null>(null),
-    [sheetId,setSheetId]=useState<string|null>(null),
+    [sheetId, setSheetId] = useState<string | null>(null),
     [artPreview, setArtPreview] = useState<{ id: string; name: string } | null>(
       null,
     ),
     [busy, setBusy] = useState(false),
+    [workspace, setWorkspace] = useState<{ key: string; area: string } | null>(
+      null,
+    ),
+    [focused, setFocused] = useState(""),
     [hpAmount, setHpAmount] = useState("1"),
     [target, setTarget] = useState("");
   const lock = useRef(false);
@@ -74,6 +78,18 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
     (e) => e.campaign_id === campaignId,
   );
   const encounter = encounters.find((e) => e.id === selected) || encounters[0];
+  const viewKey = encounter?.id + ":" + !!encounter?.started;
+  const area =
+    workspace?.key === viewKey
+      ? workspace.area
+      : encounter?.started
+        ? "Turno"
+        : "Participantes";
+  const openArea = (area: string) => setWorkspace({ key: viewKey, area });
+  const focusedId =
+    encounter?.participants.find((p) => p.id === focused)?.id ||
+    encounter?.participants[encounter.turn]?.id ||
+    encounter?.participants[0]?.id;
   const legacyFaces = !!encounter?.participants.some(
     (p) => p.face === "alternate",
   );
@@ -81,9 +97,10 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
   const artOverrides = game.threatLibrary.library.art;
   const current = encounter?.participants[encounter.turn];
   const agents = game.state.agents.filter((a) => a.campaign_id === campaignId);
-  const currentArt = encounter?.active && current
-    ? participantPortrait(current, agents, threats, artOverrides)
-    : undefined;
+  const currentArt =
+    encounter?.active && current
+      ? participantPortrait(current, agents, threats, artOverrides)
+      : undefined;
   const currentPortrait = currentArt?.thumbnail || currentArt?.portrait;
   useEffect(() => {
     if (!game.ready || game.access.isPlayer) return;
@@ -333,7 +350,13 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
         const { agent } = await freshAgent(p.agentId);
         const actual = participantFromAgent(agent);
         test = {
-          attribute: Math.max(0, actual.initiativeAttribute! - (encounter.started ? fearLoss(encounter.combat?.effects, p.id) : 0)),
+          attribute: Math.max(
+            0,
+            actual.initiativeAttribute! -
+              (encounter.started
+                ? fearLoss(encounter.combat?.effects, p.id)
+                : 0),
+          ),
           bonus: actual.initiativeBonus!,
         };
       } else test = parseThreatTest(p.initiativeTest || "1d20");
@@ -356,7 +379,11 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
   }
   if (!game.ready || !game.access.ready || game.access.isPlayer) return null;
   return (
-    <section className="combat" id="combate-da-campanha" aria-label="Combate da campanha">
+    <section
+      className="combat"
+      id="combate-da-campanha"
+      aria-label="Combate da campanha"
+    >
       <div className="section-title">
         <h3>
           <Swords size={20} />
@@ -389,6 +416,8 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
               onChange={(e) => {
                 setSelected(e.target.value);
                 setTarget("");
+                setFocused("");
+                setSheetId(null);
               }}
             >
               <option value="" disabled>
@@ -401,37 +430,56 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
               ))}
             </select>
           </label>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(create);
-            }}
+          <details
+            className="gm-disclosure gm-new-encounter"
+            key={encounter ? "existing" : "new"}
+            open={!encounter}
           >
-            <input
-              aria-label="Nome do novo combate"
-              placeholder="Nome do combate"
-              maxLength={100}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <button type="submit">
-              <Plus size={16} />
-              Criar combate
-            </button>
-          </form>
+            <summary>Novo encontro</summary>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(create);
+              }}
+            >
+              <input
+                aria-label="Nome do novo combate"
+                placeholder="Nome do combate"
+                maxLength={100}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <button type="submit">
+                <Plus size={16} />
+                Criar combate
+              </button>
+            </form>
+          </details>
         </div>
         {encounter ? (
           <>
             <div className="combat-turn" aria-live="polite">
               <div className="combat-turn-identity">
                 {currentPortrait && (
-                  <Image className="turn-portrait" src={currentPortrait} alt="" unoptimized width={76} height={76} />
+                  <Image
+                    className="turn-portrait"
+                    src={currentPortrait}
+                    alt=""
+                    unoptimized
+                    width={76}
+                    height={76}
+                  />
                 )}
-                <span className="round-number"><small>Rodada</small>{encounter.round}</span>
+                <span className="round-number">
+                  <small>Rodada</small>
+                  {encounter.round}
+                </span>
                 <h4>
                   {encounter.active
                     ? `Turno de ${current?.name || "—"}`
-                    : encounter.started ? "Combate pausado" : "Preparar encontro"}
+                    : encounter.started
+                      ? "Combate pausado"
+                      : "Preparar encontro"}
                 </h4>
                 <p className="muted small">
                   {encounter.active && encounter.participants.length > 1
@@ -497,49 +545,79 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                   Próximo turno
                   <ChevronRight size={18} />
                 </button>
-                <button
-                  disabled={!encounter.participants.length}
-                  onClick={() =>
-                    void run(() =>
-                      save({
-                        ...encounter,
-                        participants: sortParticipants(encounter.participants),
-                        turn: 0,
-                        round: 1,
-                        active: false,
-                        started: false,
-                        combat: undefined,
-                        turnSerial: (encounter.turnSerial || 0) + 1,
-                      }),
-                    )
-                  }
-                >
-                  Reiniciar rodadas
-                </button>
-                {encounter.started && (
+                <details className="gm-disclosure">
+                  <summary>Gerenciar encontro</summary>
                   <button
+                    disabled={!encounter.participants.length}
                     onClick={() =>
                       void run(() =>
-                        save({ ...encounter, active: false, started: false }),
+                        save({
+                          ...encounter,
+                          participants: sortParticipants(
+                            encounter.participants,
+                          ),
+                          turn: 0,
+                          round: 1,
+                          active: false,
+                          started: false,
+                          combat: undefined,
+                          turnSerial: (encounter.turnSerial || 0) + 1,
+                        }),
                       )
                     }
                   >
-                    Encerrar combate
+                    Reiniciar rodadas
                   </button>
-                )}
+                  {encounter.started && (
+                    <button
+                      onClick={() =>
+                        void run(() =>
+                          save({ ...encounter, active: false, started: false }),
+                        )
+                      }
+                    >
+                      Encerrar combate
+                    </button>
+                  )}
+                </details>
               </div>
             </div>
-            <InitiativeStrip
-              encounter={encounter}
-              agents={agents}
-              threats={threats}
-              artOverrides={artOverrides}
-            />
+            <nav className="gm-combat-nav" aria-label="Ferramentas do combate">
+              {[
+                "Turno",
+                "Participantes",
+                "Dano e cura",
+                "Apresentação",
+                "Histórico",
+              ].map((name) => (
+                <button
+                  key={name}
+                  aria-pressed={area === name}
+                  onClick={() => openArea(name)}
+                >
+                  {name}
+                </button>
+              ))}
+            </nav>
+            {area === "Turno" && (
+              <InitiativeStrip
+                encounter={encounter}
+                agents={agents}
+                threats={threats}
+                artOverrides={artOverrides}
+                onSelect={(id) => {
+                  setFocused(id);
+                  openArea("Participantes");
+                }}
+              />
+            )}
             <MasterCombatRoom
+              showCommands={area === "Turno"}
               key={encounter.id}
               encounter={encounter}
               agents={agents}
-              sheetId={sheetId} onSheet={setSheetId}
+              sheetId={sheetId}
+              onSheet={setSheetId}
               busy={busy}
               onCommand={combatAction}
               save={async (e) => {
@@ -555,362 +633,423 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                 }
               }}
             />
-            <details className="encounter-setup" key={encounter.id + encounter.started} open={!encounter.started}>
-              <summary>Preparar participantes e iniciativa</summary>
-              <div className="combat-toolbar">
-                <button onClick={() => setPicker("agent")}>
-                  Adicionar personagem
-                </button>
-                <button onClick={() => setPicker("threat")}>
-                  Adicionar ameaça
-                </button>
-                <button onClick={() => setPicker("manual")}>
-                  Participante avulso
-                </button>
-                <button
-                  disabled={!encounter.participants.length || encounter.active}
-                  onClick={() => void run(rollInitiative)}
-                >
-                  Rolar iniciativas
-                </button>
-                <button
-                  disabled={!encounter.participants.some((p) => p.agentId)}
-                  onClick={() => void run(refreshAgents)}
-                >
-                  Atualizar fichas
-                </button>
-                <button
-                  aria-label="Excluir combate"
-                  title="Excluir combate"
-                  onClick={() =>
-                    void run(async () => {
-                      const key = combatMasterKey(campaignId);
-                      if (
-                        key &&
-                        encounter.sharedRevision !== undefined &&
-                        remoteEncounterId.current === encounter.id
-                      ) {
-                        const payload = await clearSharedCombat(encounter, key);
-                        remoteRevision.current = payload.revision;
-                        remoteEncounterId.current = null;
-                      }
-                      await game.remove("encounters", encounter.id);
-                      setSelected(null);
-                    })
-                  }
-                >
-                  <Trash2 size={16} />
-                </button>
+            {area === "Participantes" && (
+              <div className="encounter-setup">
+                <div className="combat-toolbar">
+                  <button onClick={() => setPicker("agent")}>
+                    Adicionar personagem
+                  </button>
+                  <button onClick={() => setPicker("threat")}>
+                    Adicionar ameaça
+                  </button>
+                  <button onClick={() => setPicker("manual")}>
+                    Participante avulso
+                  </button>
+                  <button
+                    disabled={
+                      !encounter.participants.length || encounter.active
+                    }
+                    onClick={() => void run(rollInitiative)}
+                  >
+                    Rolar iniciativas
+                  </button>
+                  <button
+                    disabled={!encounter.participants.some((p) => p.agentId)}
+                    onClick={() => void run(refreshAgents)}
+                  >
+                    Atualizar fichas
+                  </button>
+                  <button
+                    aria-label="Excluir combate"
+                    title="Excluir combate"
+                    onClick={() =>
+                      void run(async () => {
+                        const key = combatMasterKey(campaignId);
+                        if (
+                          key &&
+                          encounter.sharedRevision !== undefined &&
+                          remoteEncounterId.current === encounter.id
+                        ) {
+                          const payload = await clearSharedCombat(
+                            encounter,
+                            key,
+                          );
+                          remoteRevision.current = payload.revision;
+                          remoteEncounterId.current = null;
+                        }
+                        await game.remove("encounters", encounter.id);
+                        setSelected(null);
+                      })
+                    }
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
               </div>
-            </details>
-            <PresentationLauncher
-              key={encounter.id}
-              encounter={encounter}
-              campaign={
-                game.state.campaigns.find((c) => c.id === campaignId)?.name ||
-                "Fênix"
-              }
-            />
-            {!encounter.participants.length && (
+            )}
+            <div hidden={area !== "Apresentação"}>
+              <PresentationLauncher
+                key={encounter.id}
+                encounter={encounter}
+                campaign={
+                  game.state.campaigns.find((c) => c.id === campaignId)?.name ||
+                  "Fênix"
+                }
+              />
+            </div>
+            {area === "Participantes" && !encounter.participants.length && (
               <p className="hint">
                 Adicione os personagens da campanha e as ameaças para preparar o
                 encontro.
               </p>
             )}
-            <h4 className="combat-section-heading">Dano e cura</h4>
-            <div className="combat-hp-controls">
-              <label>
-                Valor de dano ou cura
-                <input
-                  type="number"
-                  min={0}
-                  max={1000000}
-                  step={1}
-                  value={hpAmount}
-                  onChange={(e) => setHpAmount(e.target.value)}
-                />
-              </label>
-              <label>
-                Alvo
-                <select
-                  aria-label="Alvo do dano ou cura"
-                  value={target}
-                  onChange={(e) => setTarget(e.target.value)}
-                >
-                  <option value="">Selecionar alvo</option>
-                  {encounter.participants.map((p) => (
-                    <option value={p.id} key={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                disabled={!target || !hpAmount}
-                onClick={() =>
-                  void run(async () => {
-                    const p = encounter.participants.find(
-                      (p) => p.id === target,
-                    );
-                    if (p) await adjustHp(p, -Math.abs(Number(hpAmount)));
-                  })
-                }
-              >
-                Aplicar dano
-              </button>
-              <button
-                disabled={!target || !hpAmount}
-                onClick={() =>
-                  void run(async () => {
-                    const p = encounter.participants.find(
-                      (p) => p.id === target,
-                    );
-                    if (p) await adjustHp(p, Math.abs(Number(hpAmount)));
-                  })
-                }
-              >
-                Curar
-              </button>
-            </div>
-            <p className="hint">
-              Dano e cura em personagens vinculados atualizam a ficha original.
-              Aplique o valor final após resistências, imunidades e efeitos
-              especiais.
-              {encounter.started
-                ? " Os jogadores veem o combate na própria ficha. Revele as ameaças pelo ícone de olho para mostrá-las na ordem dos turnos."
-                : " Ao iniciar, as fichas desta campanha serão compartilhadas para permitir o combate sincronizado."}
-            </p>
-            <h4 className="combat-section-heading">Participantes</h4>
-            <ol className="combat-participants">
-              {encounter.participants.map((p, index) => {
-                const t = threats.find((t) => t.id === p.threatId);
-                const sheet = agents.find((a) => a.id === p.agentId);
-                const artId = t ? threatArtId(t, artOverrides) : p.threatId;
-                const conditions = p.conditions
-                  .split(",")
-                  .map((s) => s.trim())
-                  .filter(Boolean);
-                return (
-                  <li
-                    id={`participant-${p.id}`}
-                    key={p.id}
-                    className={
-                      encounter.active && current?.id === p.id
-                        ? "combat-current"
-                        : ""
+            {area === "Dano e cura" && (
+              <>
+                <div className="combat-hp-controls">
+                  <label>
+                    Valor de dano ou cura
+                    <input
+                      type="number"
+                      min={0}
+                      max={1000000}
+                      step={1}
+                      value={hpAmount}
+                      onChange={(e) => setHpAmount(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Alvo
+                    <select
+                      aria-label="Alvo do dano ou cura"
+                      value={target}
+                      onChange={(e) => setTarget(e.target.value)}
+                    >
+                      <option value="">Selecionar alvo</option>
+                      {encounter.participants.map((p) => (
+                        <option value={p.id} key={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    disabled={!target || !hpAmount}
+                    onClick={() =>
+                      void run(async () => {
+                        const p = encounter.participants.find(
+                          (p) => p.id === target,
+                        );
+                        if (p) await adjustHp(p, -Math.abs(Number(hpAmount)));
+                      })
                     }
                   >
-                    <div className="combat-participant-heading">
-                      <span className="combat-position">{index + 1}</span>
-                      {artId && threatArtwork(artId, artOverrides) && (
-                        <button
-                          className="combat-art-button"
-                          aria-label={`Ampliar ilustração de ${p.name}`}
-                          onClick={() =>
-                            setArtPreview({ id: artId, name: p.name })
-                          }
-                        >
-                          <ThreatArtwork
-                            artId={artId}
-                            artwork={threatArtwork(artId, artOverrides)}
-                            name={p.name}
-                            decorative
-                          />
-                        </button>
-                      )}
-                      <div>
-                        <strong>{p.name}</strong>
-                        <small>
-                          {p.face === "alternate"
-                            ? "Personagem NEX 35"
-                            : p.agentId
-                              ? "Personagem vinculado"
-                              : "Ameaça"}
-                          {p.hidden ? " · oculto" : ""}
-                          {p.pv === 0 ? " · 0 PV" : ""}
-                        </small>
-                      </div>
-                      <button
-                        title={
-                          p.hidden
-                            ? "Revelar participante"
-                            : "Ocultar participante"
-                        }
-                        aria-label={`${p.hidden ? "Revelar" : "Ocultar"} ${p.name}`}
-                        onClick={() =>
-                          void run(() =>
-                            updateParticipant({ ...p, hidden: !p.hidden }),
-                          )
+                    Aplicar dano
+                  </button>
+                  <button
+                    disabled={!target || !hpAmount}
+                    onClick={() =>
+                      void run(async () => {
+                        const p = encounter.participants.find(
+                          (p) => p.id === target,
+                        );
+                        if (p) await adjustHp(p, Math.abs(Number(hpAmount)));
+                      })
+                    }
+                  >
+                    Curar
+                  </button>
+                </div>
+                <p className="hint">
+                  Dano e cura em personagens vinculados atualizam a ficha
+                  original. Aplique o valor final após resistências, imunidades
+                  e efeitos especiais.
+                  {encounter.started
+                    ? " Os jogadores veem o combate na própria ficha. Revele as ameaças pelo ícone de olho para mostrá-las na ordem dos turnos."
+                    : " Ao iniciar, as fichas desta campanha serão compartilhadas para permitir o combate sincronizado."}
+                </p>
+              </>
+            )}
+            {area === "Participantes" && encounter.participants.length > 0 && (
+              <>
+                <label className="gm-focus">
+                  Controles do participante
+                  <select
+                    value={focusedId || ""}
+                    onChange={(e) => setFocused(e.target.value)}
+                  >
+                    {encounter.participants.map((p, i) => (
+                      <option key={p.id} value={p.id}>
+                        {i + 1}. {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <ol className="combat-participants">
+                  {encounter.participants.map((p, index) => {
+                    if (p.id !== focusedId) return null;
+                    const t = threats.find((t) => t.id === p.threatId);
+                    const sheet = agents.find((a) => a.id === p.agentId);
+                    const artId = t ? threatArtId(t, artOverrides) : p.threatId;
+                    const conditions = p.conditions
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    return (
+                      <li
+                        id={`participant-${p.id}`}
+                        key={p.id}
+                        className={
+                          encounter.active && current?.id === p.id
+                            ? "combat-current"
+                            : ""
                         }
                       >
-                        {p.hidden ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                      {p.agentId && encounter.started && <button type="button" title="Registrar fuga e retirar este agente do combate"
-                        onClick={() => void run(() => save(removeParticipant(encounter, p.id)))}>Registrar fuga</button>}
-                      <button
-                        aria-label={`Remover ${p.name}`}
-                        onClick={() =>
-                          void run(() =>
-                            save(removeParticipant(encounter, p.id)),
-                          )
-                        }
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                    {p.agentId && (
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={p.playerAccess !== false}
-                          onChange={(e) =>
-                            void run(() =>
-                              updateParticipant({
-                                ...p,
-                                playerAccess: e.target.checked,
-                              }),
-                            )
-                          }
-                        />{" "}
-                        Liberar sala para este jogador
-                      </label>
-                    )}
-                    <div className="combat-participant-values">
-                      <label>
-                        Iniciativa
-                        <input
-                          type="number"
-                          value={p.initiative}
-                          min={-1000}
-                          max={10000}
-                          onChange={(e) => {
-                            const n = Number(e.target.value);
-                            if (Number.isInteger(n) && n >= -1000 && n <= 10000)
+                        <div className="combat-participant-heading">
+                          <span className="combat-position">{index + 1}</span>
+                          {artId && threatArtwork(artId, artOverrides) && (
+                            <button
+                              className="combat-art-button"
+                              aria-label={`Ampliar ilustração de ${p.name}`}
+                              onClick={() =>
+                                setArtPreview({ id: artId, name: p.name })
+                              }
+                            >
+                              <ThreatArtwork
+                                artId={artId}
+                                artwork={threatArtwork(artId, artOverrides)}
+                                name={p.name}
+                                decorative
+                              />
+                            </button>
+                          )}
+                          <div>
+                            <strong>{p.name}</strong>
+                            <small>
+                              {p.face === "alternate"
+                                ? "Personagem NEX 35"
+                                : p.agentId
+                                  ? "Personagem vinculado"
+                                  : "Ameaça"}
+                              {p.hidden ? " · oculto" : ""}
+                              {p.pv === 0 ? " · 0 PV" : ""}
+                            </small>
+                          </div>
+                          <button
+                            title={
+                              p.hidden
+                                ? "Revelar participante"
+                                : "Ocultar participante"
+                            }
+                            aria-label={`${p.hidden ? "Revelar" : "Ocultar"} ${p.name}`}
+                            onClick={() =>
                               void run(() =>
-                                save(
-                                  reorderEncounter({
-                                    ...encounter,
-                                    participants: encounter.participants.map(
-                                      (x) =>
-                                        x.id === p.id
-                                          ? {
-                                              ...x,
-                                              initiative: n,
-                                              initiativeRolled: true,
-                                            }
-                                          : x,
-                                    ),
+                                updateParticipant({ ...p, hidden: !p.hidden }),
+                              )
+                            }
+                          >
+                            {p.hidden ? (
+                              <EyeOff size={16} />
+                            ) : (
+                              <Eye size={16} />
+                            )}
+                          </button>
+                          {p.agentId && encounter.started && (
+                            <button
+                              type="button"
+                              title="Registrar fuga e retirar este agente do combate"
+                              onClick={() =>
+                                void run(() =>
+                                  save(removeParticipant(encounter, p.id)),
+                                )
+                              }
+                            >
+                              Registrar fuga
+                            </button>
+                          )}
+                          <button
+                            aria-label={`Remover ${p.name}`}
+                            onClick={() =>
+                              void run(() =>
+                                save(removeParticipant(encounter, p.id)),
+                              )
+                            }
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                        {p.agentId && (
+                          <label className="check">
+                            <input
+                              type="checkbox"
+                              checked={p.playerAccess !== false}
+                              onChange={(e) =>
+                                void run(() =>
+                                  updateParticipant({
+                                    ...p,
+                                    playerAccess: e.target.checked,
                                   }),
-                                ),
-                              );
-                          }}
-                        />
-                      </label>
-                      <div className="combat-pv">
-                        <small>PV</small>
-                        <strong>
-                          {p.pv} / {p.maxPv}
-                        </strong>
-                        <progress
-                          value={p.pv}
-                          max={p.maxPv || 1}
-                          aria-label={`PV de ${p.name}`}
-                        />
-                      </div>
-                      <span>
-                        Defesa{" "}
-                        <b>
-                          {sheet
-                            ? combatDefense(combatFace(sheet, p), encounter, p)
-                            : (combatThreatDefense(encounter, p) ?? "—")}
-                        </b>
-                      </span>
-                      {t && (
-                        <button onClick={() => setSheetId(p.id)}>Ver ficha</button>
-                      )}
-                    </div>
-                    <div className="combat-condition-row">
-                      <label>
-                        Adicionar condição
-                        <select
-                          aria-label={`Adicionar condição a ${p.name}`}
-                          value=""
-                          onChange={(e) => {
-                            if (e.target.value)
-                              void run(() =>
-                                updateParticipant({
-                                  ...p,
-                                  conditions: [
-                                    ...new Set([...conditions, e.target.value]),
-                                  ].join(", "),
-                                }),
-                              );
-                          }}
-                        >
-                          <option value="">Selecionar condição</option>
-                          {conditionDefinitions
-                            .filter((c) => !conditions.includes(c.name))
-                            .map((c) => (
-                              <option key={c.name}>{c.name}</option>
+                                )
+                              }
+                            />{" "}
+                            Liberar sala para este jogador
+                          </label>
+                        )}
+                        <div className="combat-participant-values">
+                          <label>
+                            Iniciativa
+                            <input
+                              type="number"
+                              value={p.initiative}
+                              min={-1000}
+                              max={10000}
+                              onChange={(e) => {
+                                const n = Number(e.target.value);
+                                if (
+                                  Number.isInteger(n) &&
+                                  n >= -1000 &&
+                                  n <= 10000
+                                )
+                                  void run(() =>
+                                    save(
+                                      reorderEncounter({
+                                        ...encounter,
+                                        participants:
+                                          encounter.participants.map((x) =>
+                                            x.id === p.id
+                                              ? {
+                                                  ...x,
+                                                  initiative: n,
+                                                  initiativeRolled: true,
+                                                }
+                                              : x,
+                                          ),
+                                      }),
+                                    ),
+                                  );
+                              }}
+                            />
+                          </label>
+                          <div className="combat-pv">
+                            <small>PV</small>
+                            <strong>
+                              {p.pv} / {p.maxPv}
+                            </strong>
+                            <progress
+                              value={p.pv}
+                              max={p.maxPv || 1}
+                              aria-label={`PV de ${p.name}`}
+                            />
+                          </div>
+                          <span>
+                            Defesa{" "}
+                            <b>
+                              {sheet
+                                ? combatDefense(
+                                    combatFace(sheet, p),
+                                    encounter,
+                                    p,
+                                  )
+                                : (combatThreatDefense(encounter, p) ?? "—")}
+                            </b>
+                          </span>
+                          {t && (
+                            <button onClick={() => setSheetId(p.id)}>
+                              Ver ficha
+                            </button>
+                          )}
+                        </div>
+                        <div className="combat-condition-row">
+                          <label>
+                            Adicionar condição
+                            <select
+                              aria-label={`Adicionar condição a ${p.name}`}
+                              value=""
+                              onChange={(e) => {
+                                if (e.target.value)
+                                  void run(() =>
+                                    updateParticipant({
+                                      ...p,
+                                      conditions: [
+                                        ...new Set([
+                                          ...conditions,
+                                          e.target.value,
+                                        ]),
+                                      ].join(", "),
+                                    }),
+                                  );
+                              }}
+                            >
+                              <option value="">Selecionar condição</option>
+                              {conditionDefinitions
+                                .filter((c) => !conditions.includes(c.name))
+                                .map((c) => (
+                                  <option key={c.name}>{c.name}</option>
+                                ))}
+                            </select>
+                          </label>
+                          {conditions.map((c) => (
+                            <button
+                              className="condition-chip"
+                              title={
+                                conditionDefinitions.find((x) => x.name === c)
+                                  ?.description
+                              }
+                              key={c}
+                              onClick={() =>
+                                void run(() =>
+                                  updateParticipant({
+                                    ...p,
+                                    conditions: conditions
+                                      .filter((x) => x !== c)
+                                      .join(", "),
+                                  }),
+                                )
+                              }
+                            >
+                              {c} ×
+                            </button>
+                          ))}
+                        </div>
+                        {conditions.length > 0 && (
+                          <details className="combat-condition-details">
+                            <summary>Efeitos das condições</summary>
+                            {conditions.map((c) => (
+                              <p key={c}>
+                                <b>{c}:</b>{" "}
+                                {conditionDefinitions.find((x) => x.name === c)
+                                  ?.description || c}
+                              </p>
                             ))}
-                        </select>
-                      </label>
-                      {conditions.map((c) => (
-                        <button
-                          className="condition-chip"
-                          title={
-                            conditionDefinitions.find((x) => x.name === c)
-                              ?.description
-                          }
-                          key={c}
-                          onClick={() =>
-                            void run(() =>
-                              updateParticipant({
-                                ...p,
-                                conditions: conditions
-                                  .filter((x) => x !== c)
-                                  .join(", "),
-                              }),
-                            )
-                          }
-                        >
-                          {c} ×
-                        </button>
-                      ))}
-                    </div>
-                    {conditions.length > 0 && (
-                      <details className="combat-condition-details">
-                        <summary>Efeitos das condições</summary>
-                        {conditions.map((c) => (
-                          <p key={c}>
-                            <b>{c}:</b>{" "}
-                            {conditionDefinitions.find((x) => x.name === c)
-                              ?.description || c}
-                          </p>
-                        ))}
-                      </details>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-            <details className="combat-history">
-              <summary>Histórico de rolagens do encontro e campanha</summary>
-              {game.state.rolls
-                .filter((r) => r.campaign_id === campaignId)
-                .slice(0, 30)
-                .map((r) => (
-                  <p key={r.id}>
-                    <strong>
-                      {r.label}: {r.total}
-                    </strong>
-                    <small>
-                      {r.expression} · dados [{r.dice.join(", ")}] ·{" "}
-                      {r.secret ? "mestre" : "visível"}
-                    </small>
-                  </p>
-                ))}
-            </details>
+                          </details>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </>
+            )}
+            {area === "Histórico" && (
+              <section className="combat-history">
+                <h4>Rolagens da campanha</h4>
+                {!game.state.rolls.some(
+                  (r) => r.campaign_id === campaignId,
+                ) && <p>Nenhuma rolagem registrada.</p>}
+                {game.state.rolls
+                  .filter((r) => r.campaign_id === campaignId)
+                  .slice(0, 30)
+                  .map((r) => (
+                    <p key={r.id}>
+                      <strong>
+                        {r.label}: {r.total}
+                      </strong>
+                      <small>
+                        {r.expression} · dados [{r.dice.join(", ")}] ·{" "}
+                        {r.secret ? "mestre" : "visível"}
+                      </small>
+                    </p>
+                  ))}
+              </section>
+            )}
           </>
         ) : (
           <p className="hint">
