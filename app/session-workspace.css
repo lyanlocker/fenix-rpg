@@ -663,3 +663,28 @@
   .gm-workspace-header > div {display:grid;gap:.3rem;}
   .gm-reputation {grid-template-columns:1fr;}
 }
+
+@media (max-width: 720px) {
+  .gm-pane .combat-turn > .combat-turn-identity {
+    width: 100%;
+    min-width: 0;
+    justify-self: stretch;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "round name" "round next";
+    column-gap: .65rem;
+  }
+  .gm-pane .combat-turn-identity:has(.turn-portrait) {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas: "portrait round name" "portrait round next";
+  }
+  .gm-pane .turn-portrait { grid-area: portrait; }
+  .gm-pane .round-number { grid-area: round; }
+  .gm-pane .combat-turn-identity h4 { grid-area: name; min-width: 0; white-space: normal; }
+  .gm-pane .combat-turn-identity p { grid-area: next; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+  .gm-pane .combat-toolbar > *, .gm-pane select { max-width: 100%; min-width: 0; }
+  .gm-new-encounter form input { min-width: 0; }
+}
+
+.gm-reputation .gm-steps { grid-column: 1 / -1; }
+.gm-reputation label:last-child { grid-column: 1 / -1; max-width: 32rem; }
+.gm-pane.act-master legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

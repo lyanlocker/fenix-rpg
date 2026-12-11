@@ -5,6 +5,7 @@ import type { CombatCommand } from "@/lib/combat-actions";
 import type { Participant } from "@/lib/model";
 import { parseThreatTest, type Threat } from "@/lib/threats";
 import {
+  failsCreatureTest,
   creatureDice,
   creaturePowers,
   creatureTests,
@@ -357,9 +358,27 @@ export default function CreatureSheetActions({
                         type="button"
                         disabled={disabled}
                         key={k}
-                        onClick={() => roll(k, v)}
+                        onClick={() =>
+                          failsCreatureTest(threat?.id, k)
+                            ? onAction
+                              ? void send({
+                                  kind: "creaturePower",
+                                  note: "Reflexos · falha automática por Corpo Tentacular",
+                                })
+                              : setMessage(
+                                  "Corpo Tentacular: falha automática em Reflexos.",
+                                )
+                            : roll(k, v)
+                        }
                       >
-                        {k} <b>{isPool(v) ? v : "informar dados"}</b>
+                        {k}{" "}
+                        <b>
+                          {failsCreatureTest(threat?.id, k)
+                            ? "falha automática"
+                            : isPool(v)
+                              ? v
+                              : "informar dados"}
+                        </b>
                       </button>
                     ))}
                   </div>

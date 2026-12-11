@@ -275,10 +275,7 @@ export default function ActMaster({
               </button>
             ))}
           </nav>
-          <p className="act-sync" role={error ? "alert" : undefined}>
-            {error || "Sincronizado às " + sync}{" "}
-            <button onClick={() => refresh.current()}>Atualizar</button>
-          </p>
+          {error && <p role="alert">{error}</p>}
           <fieldset disabled={busy}>
             <legend>{tab}</legend>
             {tab === "Reputação" && (
@@ -304,14 +301,6 @@ export default function ActMaster({
                   ) : (
                     <p>Nenhum personagem no Ato II.</p>
                   )}
-                  <label>
-                    Motivo do ajuste
-                    <input
-                      value={reason}
-                      maxLength={300}
-                      onChange={(e) => setReason(e.target.value)}
-                    />
-                  </label>
                   <div
                     className="gm-steps"
                     role="group"
@@ -335,6 +324,14 @@ export default function ActMaster({
                       </button>
                     ))}
                   </div>
+                  <label>
+                    Motivo do ajuste
+                    <input
+                      value={reason}
+                      maxLength={300}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                  </label>
                 </div>
                 <details className="act-controls">
                   <summary>Ajuste em grupo ou valor exato</summary>
@@ -827,6 +824,10 @@ export default function ActMaster({
               </ol>
             )}
           </fieldset>
+          <p className="act-sync">
+            {sync && "Sincronizado às " + sync}{" "}
+            <button onClick={() => refresh.current()}>Atualizar</button>
+          </p>
         </section>
       )}
     </>

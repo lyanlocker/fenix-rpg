@@ -219,3 +219,8 @@ export function powerResistances(text: string) {
   }
   return [...matches.values()];
 }
+
+// Corpo Tentacular, na ficha de O Terminal.
+export function failsCreatureTest(threatId: string | undefined, skill: string) {
+  return threatId === "07-o-terminal" && skill === "Reflexos";
+}

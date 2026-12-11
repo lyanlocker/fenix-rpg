@@ -7,6 +7,7 @@ import {
 } from "../lib/server/combat-engine";
 import {
   creaturePowers,
+  failsCreatureTest,
   creatureTests,
   creatureDice,
   powerDice,
@@ -109,8 +110,25 @@ for (const t of catalog) {
     roll(attack.name + " (dano)", attack.damage, true);
     attacks++;
   }
-  for (const [label, formula] of Object.entries(creatureTests(t)))
-    roll(label, formula, false);
+  for (const [label, formula] of Object.entries(creatureTests(t))) {
+    if (failsCreatureTest(t.id, label)) {
+      const request = check({
+        kind: "creaturePower",
+        note: "Teste de Reflexos",
+        targetIds: [actor.id],
+        resistance: { save: "Reflexos", dc: 1 },
+      });
+      if (request) {
+        const reply = check(
+          { kind: "ritualSave", eventId: request.event.id },
+          actor.id,
+          { ...context, encounter: request.encounter },
+        );
+        assert.match(reply!.event.text, /falha automática/);
+        assert.equal(reply!.event.rolls.length, 0);
+      }
+    } else roll(label, formula, false);
+  }
   for (const p of entries) {
     powers++;
     check({ kind: "creaturePower", note: p.name, targetIds: [target.id] });
