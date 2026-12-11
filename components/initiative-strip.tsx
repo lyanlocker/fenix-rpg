@@ -12,7 +12,9 @@ export default function InitiativeStrip({
   agents,
   threats = [],
   artOverrides,
+  onSelect,
 }: {
+  onSelect: (id: string) => void;
   encounter: Encounter;
   agents: Agent[];
   threats?: Threat[];
@@ -29,8 +31,9 @@ export default function InitiativeStrip({
             key={p.id}
             aria-current={encounter.active && encounter.turn === index}
           >
-            <a
-              href={`#participant-${p.id}`}
+            <button
+              type="button"
+              onClick={() => onSelect(p.id)}
               aria-label={`Ver controles de ${p.name}`}
             >
               <div className="initiative-avatar">
@@ -58,7 +61,7 @@ export default function InitiativeStrip({
               </div>
               <strong>{p.name}</strong>
               <small>{p.conditions || "Sem condições"}</small>
-            </a>
+            </button>
           </li>
         );
       })}

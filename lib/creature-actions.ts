@@ -4,7 +4,7 @@ import type { CombatCommand } from "./combat-actions";
 
 export type CreaturePower = { name: string; timing: string; text: string };
 const actionHeader =
-  /^(PADRÃO|MOVIMENTO|LIVRE|COMPLETA|REAÇÃO|PASSIVA|FRAQUEZA|SUSTENTADA|RODADA COMPLETA)\s*(?:[—–:]|\s-\s)\s*(.+)$/iu;
+  /^(PADRÃO|MOVIMENTO|LIVRE|COMPLETA|REAÇÃO|PASSIVA|FRAQUEZA|SUSTENTADA|RODADA COMPLETA)(?:\s*[—–:-]\s*|\s{2,})(.+)$/iu;
 const statHeader =
   /^(SENTIDOS?|PERCEPÇÃO|INICIATIVA|DEFESA|FORTITUDE|REFLEXOS|VONTADE|PONTOS DE VIDA|PV|IMUNIDADES?|RESISTÊNCIAS?|VULNERABILIDADES?|ATRIBUTOS|PERÍCIAS|DESLOCAMENTO|ESCALADA|AGI|FOR|INT|PRE|VIG|AÇÕES|VD|TESTE|DANO)(?:\s|:|$)/u;
 
@@ -23,7 +23,16 @@ export function creaturePowers(threat: Threat): CreaturePower[] {
   }
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (!line) continue;
+    if (!line || line === lines[i + 1]) continue;
+    if (line.toUpperCase() === threat.name.toUpperCase()) {
+      end();
+      continue;
+    }
+    if (/^ENIGMA DE MEDO$/iu.test(line)) {
+      end();
+      current = { name: "Enigma de Medo", timing: "Enigma", text: "" };
+      continue;
+    }
     if (/^CAPÍTULO\s+\d+|^As ações especiais,/i.test(line)) {
       end();
       continue;
@@ -36,7 +45,11 @@ export function creaturePowers(threat: Threat): CreaturePower[] {
         current = { name: action[2], timing: action[1], text: "" };
       continue;
     }
-    if (/^PRESENÇA PERTURBADORA\b/iu.test(line)) {
+    if (
+      /^PRESENÇA PERTURBADORA(?:\s*$|\s*[:·•|–—]|\s+(?:DT|Vontade)\b)/iu.test(
+        line,
+      )
+    ) {
       end();
       statBlock = true;
       current = {
@@ -46,8 +59,25 @@ export function creaturePowers(threat: Threat): CreaturePower[] {
       };
       continue;
     }
-    if (current?.timing === "Presença" && /^Vontade\s*[:(]?\s*DT/iu.test(line)) {
+    if (
+      current?.timing === "Presença" &&
+      /^Vontade\s*[:(]?\s*DT/iu.test(line)
+    ) {
       current.text += " " + line.split(/\s{2,}SENTIDOS\b/u)[0];
+      continue;
+    }
+    if (
+      current &&
+      /^(?:Reflexos|Fortitude|Vontade)\s*\(?DT\s*\d+/iu.test(line)
+    ) {
+      current.text += " " + line;
+      continue;
+    }
+    if (
+      /^(?:SANGUE|MORTE|CONHECIMENTO|ENERGIA|MEDO|REALIDADE)$/u.test(line) ||
+      /^CRIATURA\s*[·•]/u.test(line)
+    ) {
+      end();
       continue;
     }
     if (statHeader.test(line) && !/^VULNERABILIDADE A /u.test(line)) {
@@ -61,7 +91,9 @@ export function creaturePowers(threat: Threat): CreaturePower[] {
     // uppercase headings, or place the first sentence directly after the title.
     const titled = /^([\p{Lu}][\p{Lu}\d\sÀ-Ÿ()—-]{2,85}):\s*(.+)$/u.exec(line);
     const inline =
-      /^([\p{Lu}][\p{Lu} -]{2,78})\s+(?=[\p{Lu}][\p{Ll}])(.+)$/u.exec(line);
+      /^([\p{Lu}][\p{Lu} ’'-]{2,78}?)\s+((?:[\p{Lu}][\p{Ll}]|[AOÉ] [\p{Ll}]).*)$/u.exec(
+        line,
+      );
     const heading = /^[\p{Lu}\d][\p{Lu}\d \-’'()]{2,85}$/u.test(line);
     const quoted = lines[i + 1]?.match(
       /^[‘’“"'«](padrão|movimento|livre|completa|reação)[’”"'»]/iu,
@@ -79,7 +111,10 @@ export function creaturePowers(threat: Threat): CreaturePower[] {
       current = {
         name: titled?.[1] || inline?.[1] || line,
         timing: quoted?.[1] || "Habilidade",
-        text: titled?.[2] || inline?.[2] || "",
+        text:
+          titled?.[2] ||
+          inline?.[2] ||
+          (quoted ? lines[i + 1].slice(quoted[0].length).trim() : ""),
       };
       if (quoted) i++;
       continue;
@@ -158,7 +193,10 @@ export function creatureDice(
 }
 export function powerDice(text: string) {
   return [
-    ...new Set(normalized(text).match(/\b\d+d\d+(?:\s*[+-]\s*\d+)?/gi) || []),
+    ...new Set(
+      normalized(text).match(/\b\d+d\d+(?:\s*[+-]\s*\d+(?:d\d+)?)*(?!\w)/gi) ||
+        [],
+    ),
   ].map((s) => s.replace(/\s/g, ""));
 }
 
@@ -168,7 +206,7 @@ export function powerResistances(text: string) {
     { save: "Reflexos" | "Fortitude" | "Vontade"; dc: number }
   >();
   for (const match of text.matchAll(
-    /(Reflexos|Fortitude|Vontade)\s*\(?\s*DT\s*(\d{1,3})\b/gi,
+    /(Reflexos|Fortitude|Vontade)\s*\(?\s*DT\s*(\d{1,3})\b(?!\s*[+−-]\s*\d)/gi,
   )) {
     const save = (
       {
@@ -180,4 +218,9 @@ export function powerResistances(text: string) {
     matches.set(save + match[2], { save, dc: Number(match[2]) });
   }
   return [...matches.values()];
+}
+
+// Corpo Tentacular, na ficha de O Terminal.
+export function failsCreatureTest(threatId: string | undefined, skill: string) {
+  return threatId === "07-o-terminal" && skill === "Reflexos";
 }

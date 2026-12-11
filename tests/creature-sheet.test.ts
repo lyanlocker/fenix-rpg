@@ -4,6 +4,7 @@ import {
   creaturePowers,
   creatureTests,
   powerDice,
+  powerResistances,
 } from "../lib/creature-actions";
 import { publishedThreatLibrary } from "../lib/threat-library";
 import { threatCatalog } from "../lib/threats";
@@ -16,7 +17,12 @@ test("a ficha dos dois chefes oferece poderes, gatilhos, dados e as resistência
       t.name.startsWith(name),
     )!;
     const powers = creaturePowers(creature);
-    assert.equal(powers.find(p => p.timing === "Presença")?.text.match(/DT\s*(\d+)/i)?.[1],name === "Nian" ? "28" : "30");
+    assert.equal(
+      powers
+        .find((p) => p.timing === "Presença")
+        ?.text.match(/DT\s*(\d+)/i)?.[1],
+      name === "Nian" ? "28" : "30",
+    );
     const found = powers.find((p) => p.name.startsWith(ability))!;
     assert.ok(found);
     assert.match(found.text, /Vontade DT 28/);
@@ -30,4 +36,30 @@ test("perícias dispostas em colunas preservam o dado de cada perícia", () => {
   const skills = creatureTests(creature);
   assert.equal(skills.Furtividade, "4d20+15");
   assert.equal(skills.Ocultismo, "3d20+15");
+});
+
+test("a leitura distingue imunidade narrativa, cabeçalhos duplicados e habilidades no início da frase", () => {
+  const powersOf = (name: string) =>
+    creaturePowers(threatCatalog.find((t) => t.name === name)!);
+  assert.ok(
+    !powersOf("Lodinho").some(
+      (p) => p.timing === "Presença" || p.name === "CONHECIMENTO",
+    ),
+  );
+  const presence = powersOf("Manifestação Inconclusiva").filter(
+    (p) => p.timing === "Presença",
+  );
+  assert.equal(presence.length, 1);
+  assert.match(presence[0].text, /DT 15/);
+  assert.deepEqual(
+    powersOf("Bêbado Local").map((p) => p.name),
+    ["CAUSOS E HISTÓRIAS", "ESPIÃO INVOLUNTÁRIO", "INVISIBILIDADE SOCIAL"],
+  );
+});
+test("rolagens compostas e resistências de DT variável conservam a regra escrita", () => {
+  assert.deepEqual(powerDice("Dano 2d6 + 1d8 + 3."), ["2d6+1d8+3"]);
+  assert.deepEqual(
+    powerResistances("Vontade (DT 15 + 1 por cena) ou Reflexos DT 20"),
+    [{ save: "Reflexos", dc: 20 }],
+  );
 });

@@ -14,6 +14,7 @@ import {
   attributeForAttack,
   type BonusRoll,
 } from "../power-effects";
+import { failsCreatureTest } from "../creature-actions";
 import { fearLoss } from "../fear";
 import { adjustedAttackPool } from "../combat-dice";
 import { ALTERNATE_FACE_ENABLED } from "../features";
@@ -367,10 +368,11 @@ export function executeCombatCommand(
         request.tested.includes(p.id)
       )
         fail("Alvo indisponível para este teste.");
-      const result = face && fear
+      const automaticFailure = !p.agentId && failsCreatureTest(p.threatId, rule.save);
+      const result = automaticFailure ? null : face && fear
         ? test(face, rule.save, skillAttributes[rule.save])
         : addRoll(rule.save, testRoll());
-      const pass = result.total >= request.dc;
+      const pass = result !== null && result.total >= request.dc;
       event.resistanceOf = source.id;
       event.label = source.label;
       event.secret ||= source.secret;
@@ -380,7 +382,7 @@ export function executeCombatCommand(
         " · " +
         rule.save +
         " " +
-        result.total +
+        (result ? result.total : "(falha automática por Corpo Tentacular)") +
         " contra DT " +
         request.dc +
         (pass ? ": sucesso." : ": falha.");

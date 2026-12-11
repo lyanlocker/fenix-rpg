@@ -2,7 +2,12 @@
 import { useState } from "react";
 import { useGame } from "./game-shell";
 import CreatureSheetActions from "./creature-sheet-actions";
-import { creatureDice, creatureTests, isPool } from "@/lib/creature-actions";
+import {
+  failsCreatureTest,
+  creatureDice,
+  creatureTests,
+  isPool,
+} from "@/lib/creature-actions";
 import type { CombatCommand, CombatEvent } from "@/lib/combat-actions";
 import type { Encounter } from "@/lib/model";
 import type { Agent } from "@/lib/rules";
@@ -53,6 +58,8 @@ function Resistance({
       bonus = skillBonus(agent, rule.save).total;
     suggestion = (n ? n + "d20" : "-2d20") + (bonus < 0 ? "" : "+") + bonus;
   }
+  const automaticFailure =
+    !target?.agentId && failsCreatureTest(target?.threatId, rule.save);
   const formula = override ?? (isPool(suggestion) ? suggestion : "");
   return (
     <form
@@ -61,7 +68,11 @@ function Resistance({
         ev.preventDefault();
         if (target)
           act(
-            { kind: "ritualSave", eventId: event.id, ...creatureDice(formula) },
+            {
+              kind: "ritualSave",
+              eventId: event.id,
+              ...(automaticFailure ? {} : creatureDice(formula)),
+            },
             target.id,
           );
       }}
@@ -89,17 +100,23 @@ function Resistance({
           ))}
         </select>
       </label>
-      <label>
-        Dados de {rule.save}
-        <input
-          required
-          value={formula}
-          placeholder="2d20+5"
-          onChange={(ev) => setOverride(ev.target.value)}
-        />
-      </label>
-      <button disabled={busy || !target || !formula}>
-        {rule.trap ? "Disparar armadilha e testar" : "Testar resistência"}
+      {!automaticFailure && (
+        <label>
+          Dados de {rule.save}
+          <input
+            required
+            value={formula}
+            placeholder="2d20+5"
+            onChange={(ev) => setOverride(ev.target.value)}
+          />
+        </label>
+      )}
+      <button disabled={busy || !target || (!formula && !automaticFailure)}>
+        {automaticFailure
+          ? "Aplicar falha de Reflexos · Corpo Tentacular"
+          : rule.trap
+            ? "Disparar armadilha e testar"
+            : "Testar resistência"}
       </button>
       {
         <details>
@@ -145,11 +162,16 @@ export default function CreatureConsole({
   showSheet?: (id: string) => void;
 }) {
   const { allThreats } = useGame(),
-    [choice, setChoice] = useState("");
+    [choice, setChoice] = useState<{ turn: string; id: string } | null>(null);
   const creatures = encounter.participants.filter((p) => !p.agentId);
   const current = encounter.participants[encounter.turn];
+  const turn =
+    encounter.id + ":" + (encounter.turnSerial || 0) + ":" + current?.id;
   const selected =
-    creatures.find((p) => p.id === (fixedId || choice)) ||
+    creatures.find(
+      (p) =>
+        p.id === (fixedId || (choice?.turn === turn ? choice.id : undefined)),
+    ) ||
     creatures.find((p) => p.id === current?.id) ||
     creatures[0];
   const threat = allThreats.find((t) => t.id === selected?.threatId);
@@ -191,7 +213,7 @@ export default function CreatureConsole({
               Criatura em foco
               <select
                 value={selected.id}
-                onChange={(e) => setChoice(e.target.value)}
+                onChange={(e) => setChoice({ turn, id: e.target.value })}
               >
                 {creatures.map((p) => (
                   <option key={p.id} value={p.id}>
