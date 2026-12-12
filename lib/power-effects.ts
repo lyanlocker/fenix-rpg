@@ -1,6 +1,7 @@
 import { sheetInventory } from "./books";
 import { protectionStats } from "./sheet-passives";
 import {
+  activeAccessories,
   effectiveAttributes,
   skillAttributes,
   agentDefense,
@@ -65,6 +66,15 @@ export function passivePowerContributions(
 ): Contribution[] {
   const result: Contribution[] = [];
   const sources = new Set<string>();
+  for (const item of activeAccessories(a)) {
+    const id = item.catalogId || item.id;
+    if (sources.has(id)) continue;
+    sources.add(id);
+    if (id === "as05-item-amaldicoado-tenis-lepidos") result.push({source:item.name, stat:"speed",scope:"all",amount:"3"});
+    if (id === "as03-item-amaldicoado-camiseta-psikolera" && a.resources.pv <= maximums(a).pv / 2)
+      result.push({source:item.name, stat:"damage",scope:"all",amount:"2d8"});
+    if (id === "as09-aliado-drone-drone-atirador") result.push({source:item.name, stat:"attackDice",scope:"all",amount:"1"});
+  }
   for (const raw of sheetInventory(a)) {
     const item = combatItem(raw);
     if (
@@ -249,10 +259,10 @@ export function consumePowerEffects(
 }
 export function validatePowerCondition(item: Item, a: Agent) {
   if (
-    normalizePower(combatRuleName(item)) === "sangue fervente" &&
+    (normalizePower(combatRuleName(item)) === "sangue fervente" || (item.catalogId || item.id) === "as02-poder-geral-estagio-terminal") &&
     a.resources.pv > maximums(a).pv / 2
   )
-    throw Error("Sangue Fervente exige estar machucado.");
+    throw Error(item.name + " exige estar machucado.");
 }
 export function attributeForAttack(
   a: Agent,

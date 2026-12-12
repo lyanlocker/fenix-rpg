@@ -16,7 +16,8 @@ import {
   type Brew,
   type Roll,
 } from "./model";
-import { check, damage, maximums, type Agent, type Resource } from "./rules";
+import {rollDamageDice} from "./combat-dice";
+import { check, maximums, type Agent, type Resource } from "./rules";
 import { getShareCredentials, rollSharedAgent, saveSharedAgent } from "./share";
 const KEY = "fenix.workspace.v1";
 export function useStore() {
@@ -108,7 +109,7 @@ export function useStore() {
             expression,
           )
         : {
-            ...(expression ? damage(expression) : check(attribute, bonus)),
+            ...(expression ? rollDamageDice(expression) : check(attribute, bonus)),
             id: crypto.randomUUID(),
             campaign_id: a?.campaign_id || campaignId,
             agentName: a?.name || "Dados livres",

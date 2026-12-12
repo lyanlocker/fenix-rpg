@@ -37,6 +37,11 @@ export function creaturePowers(threat: Threat): CreaturePower[] {
       end();
       continue;
     }
+    if (/^ATOS DE CRUELDADE$/iu.test(line)) {
+      end();
+      current = { name:"Atos de Crueldade", timing:"Habilidade", text:"" };
+      continue;
+    }
     const action = actionHeader.exec(line);
     if (action) {
       end();
@@ -206,10 +211,11 @@ export function powerResistances(text: string) {
     { save: "Reflexos" | "Fortitude" | "Vontade"; dc: number }
   >();
   for (const match of text.matchAll(
-    /(Reflexos|Fortitude|Vontade)\s*\(?\s*DT\s*(\d{1,3})\b(?!\s*[+−-]\s*\d)/gi,
+    /(Reflexos|Fortitude|Vontade|Ref|Fort|Von)\.?\s*\(?\s*DT\s*(\d{1,3})\b(?!\s*[+−-]\s*\d)/gi,
   )) {
     const save = (
       {
+        ref: "Reflexos", fort: "Fortitude", von: "Vontade",
         reflexos: "Reflexos",
         fortitude: "Fortitude",
         vontade: "Vontade",

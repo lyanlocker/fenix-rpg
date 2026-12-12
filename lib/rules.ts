@@ -1,4 +1,6 @@
-import { capacity, dailyPower, healthBonuses, powerAttributes, effortRules, garmentLimit, learned, loadDiscount, protectionStats, protectionType } from "./sheet-passives";
+import { sheetInventory } from "./books";
+import { preparedAmmo } from "./secret-inventory";
+import { secretSkillBenefits, capacity, dailyPower, healthBonuses, powerAttributes, effortRules, garmentLimit, learned, loadDiscount, protectionStats, protectionType } from "./sheet-passives";
 import {resourceBase,type ResourceBases} from "./resource-base";
 import { weaponSpaces } from "./weapon-modifications";
 
@@ -23,6 +25,8 @@ export type ItemEnhancement = {
 };
 export type Item = {
   usesRemaining?: number;
+  preparedAmmo?: number;
+  ammoAllowance?: number;
   image?: string;
   skillsText?: string;
   grantName?: string;
@@ -175,7 +179,7 @@ export function activeAccessories(agent: Agent) {
   let worn = 0;
   return agent.inventory.filter((item) => {
     const type = accessoryType(item);
-    if (!type || item.equipped === false) return false;
+    if (!type || item.quantity <= 0 || item.equipped === false) return false;
     if (type === "Vestimenta" && ++worn > garmentLimit(agent)) return false;
     return true;
   });
@@ -199,10 +203,11 @@ export function effectiveAttributes(agent: Agent): Record<Attribute, number> {
   return result;
 }
 export function skillBonus(agent: Agent, skill: string) {
-  const training = agent.skills[skill] || 0;
+  const {training, sources} = secretSkillBenefits(agent, skill);
   const adjustment = agent.skillAdjustments?.[skill] || 0;
-  const sources: { name: string; bonus: number }[] = [];
+
   for (const item of activeAccessories(agent)) {
+    if (skill === "Atletismo" && (item.catalogId || item.id) === "as05-item-amaldicoado-tenis-lepidos") sources.push({name:item.name,bonus:12});
     if (item.accessorySkill === skill)
       sources.push({ name: item.name, bonus: item.accessoryBonus || 2 });
     if (item.extraSkill === skill)
@@ -231,8 +236,8 @@ export function carriedSpaces(agent: Agent,item: Item) {
   return Math.max(0, spaces - loadDiscount(agent,item));
 }
 export function inventorySpaces(agent: Agent) {
-  return agent.inventory.filter(i => i.kind === "Arma" || i.kind === "Item")
-    .reduce((sum,item) => sum + carriedSpaces(agent,item) * item.quantity,0);
+  return sheetInventory(agent).filter(i => i.kind === "Arma" || i.kind === "Item")
+    .reduce((sum,item) => sum + carriedSpaces(agent,item) * (item.quantity - preparedAmmo(agent,item)),0);
 }
 export function carryingCapacity(agent: Agent) {
   return capacity(agent,effectiveAttributes(agent));
@@ -280,7 +285,10 @@ function resourceCalculation(a:Agent) {
   const bonuses={pv:healthBonuses(a,stats), pe:effort.bonuses, pd:effort.bonuses, san:[]};
   const survivor=a.className==="Sobrevivente";
   const advances=survivor ? Math.max(0,a.stage-1) : Math.max(0,(a.nex===99 ? 20 : a.nex/5)-1);
-  const b=bases[a.className];
+  const b=[...bases[a.className]];
+  if (learned(a,"sufferedVitality")) {
+    b[0]=24; b[1]=6; b[4]=11; b[5]=2;
+  }
   return (key:Resource) => {
     const index={pv:0,pe:2,san:4,pd:6}[key];
     const stat=key==="san" ? undefined : attributesByResource[key];

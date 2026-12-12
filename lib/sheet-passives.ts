@@ -1,6 +1,6 @@
 import { monstrousElement } from "./catalog-elements";
-import { drawCardsId, sheetInventory } from "./books";
-import type { Agent, Attribute, Item } from "./rules";
+import { drawCardsId, markedRituals, ritualMark, sheetInventory } from "./books";
+import { activeAccessories, type Agent, type Attribute, type Item } from "./rules";
 
 const fold = (s: string) =>
   s
@@ -10,6 +10,15 @@ const fold = (s: string) =>
     .toLowerCase();
 
 const powers = {
+  effortCombatant: ["as04-poder-de-classe-combatente-esforcado", "Combatente Esforçado"],
+  sufferedVitality: ["as03-poder-de-classe-vitalidade-sofrida", "Vitalidade Sofrida"],
+  hellTraining: ["as09-origem-treinado-pela-hell-hunters-power", "Resistência do Treinamento"],
+  curiosity: ["as01-poder-geral-curiosidade-oculta","Curiosidade Oculta"],
+  streetInstinct: ["as01-poder-geral-instintos-urbanos","Instintos Urbanos"],
+  vehicleFan: ["as05-poder-geral-apaixonado-por-veiculos","Apaixonado por Veículos"],
+  defensiveDriver: ["as05-poder-geral-direcao-defensiva","Direção Defensiva"],
+  cqb: ["as09-habilidade-de-trilha-cqb","CQB"],
+  explosivesTraining: ["as04-habilidade-de-trilha-meus-bebes","Meus Bebês"],
   hardened: ["book-f9d0e3bf3dea8676-power", "Calejado"],
   thickSkin: ["book-f90f382f94f37be7", "Casca Grossa"],
   ironBlood: ["book-20040a9adc28a235", "Sangue de Ferro"],
@@ -53,6 +62,8 @@ const powers = {
   tank: ["book-16ac376f16ec46dc", "Tanque de Guerra"],
   experiment: ["book-a293bbb4582247ed", "Ser Experimentado"],
   macabre: ["book-0dccc417d21c9253", "Ser Macabro"],
+  tested: ["book-4a3ef9afa1e574b9", "Ser Testado"],
+  pierced: ["book-eaf00c4d6024fdc3", "Ser Perfurado"],
   scar: ["book-7d28294112d59fb3", "Ser Escarificado"],
   core: ["book-0f7975ff02326a05", "Núcleo Corrompido"],
   torso: ["book-588c9f3f2f9117d4", "Transformação Parcial"],
@@ -62,6 +73,7 @@ type Power = keyof typeof powers;
 export function matchesPower(item: Item, power: Power) {
   if (item.kind !== "Poder") return false;
   const [id, name] = powers[power];
+  if (id.startsWith("as")) return (item.catalogId || item.id) === id;
   return (
     item.catalogId === id ||
     item.id === id ||
@@ -81,6 +93,10 @@ export function learned(agent: Agent, power: Power) {
   );
 }
 const protections = {
+  couraca: {
+    id: "as03-item-amaldicoado-armaduras-dos-couracas",
+    names: ["Armaduras dos Couraças"], defense: 10, rd: 0,
+  },
   light: {
     id: "legacy-core-item-007",
     names: ["Proteção leve", "Armadura leve", "Colete leve"],
@@ -103,6 +119,9 @@ const protections = {
 };
 export function protectionType(item: Item) {
   if (item.kind !== "Item") return;
+  const id = item.catalogId || item.id;
+  if (id === "as09-item-operacional-escudo-balistico-led") return "shield";
+  if (id === "as03-item-amaldicoado-armaduras-dos-couracas") return "couraca";
   return (Object.keys(protections) as (keyof typeof protections)[]).find(
     (key) => {
       const p = protections[key];
@@ -137,12 +156,15 @@ export function protectionStats(agent: Agent) {
     .map(protectionType);
   const body = worn.find((t) => t && t !== "shield");
   const specialist = body === "light" && !!learned(agent, "expert");
-  const tank = body === "heavy" && !!learned(agent, "tank");
+  const tank = (body === "heavy" || body === "couraca") && !!learned(agent, "tank");
+  const couraca = body === "couraca" && agent.inventory.find(i => protectionType(i) === "couraca" && i.equipped && i.quantity > 0);
+  const weeks = couraca ? Math.min(10, Number(couraca.passiveChoice) || 0) : 0;
+  const drone = agent.inventory.some(i => (i.catalogId || i.id) === "as09-aliado-drone-drone-protetor" && i.quantity > 0 && i.equipped !== false);
   return {
     defense:
       (body ? protections[body].defense : 0) +
       (worn.includes("shield") ? 2 : 0) +
-      (specialist || tank ? 2 : 0),
+      (specialist || tank ? 2 : 0) + weeks + (drone ? 5 : 0),
     rd: (body ? protections[body].rd : 0) + (tank ? 2 : 0),
     specialist,
     heavy: body === "heavy",
@@ -223,6 +245,9 @@ export function isDailyChoice(item: Item) {
   );
 }
 export function passiveChoices(item: Item): readonly string[] {
+  if ((item.catalogId || item.id) === ritualMark) return markedRituals.map(r => r.id);
+  if (matchesPower(item, "hellTraining")) return ["Luta e Fortitude", "Pontaria e Reflexos"];
+  if (protectionType(item) === "couraca") return Array.from({length:11}, (_, n) => String(n));
   if ((item.catalogId || item.id) === drawCardsId)
     return ["Baralho de Naipes", "Baralho de Tarô"];
   if (isDailyChoice(item) || matchesPower(item, "change"))
@@ -379,6 +404,8 @@ export function healthBonuses(
   ] as const) {
     if (learned(a, key)) bonuses.push([powers[key][1], level * perLevel]);
   }
+  if (a.nex >= 5 && learned(a,"hellTraining")?.passiveChoice === "Luta e Fortitude")
+    bonuses.push(["Resistência do Treinamento", 2 + Math.floor(a.nex / 10)]);
   if (learned(a, "swimmer")) bonuses.push(["Fôlego de Nadador", 5]);
   if (learned(a, "tough")) bonuses.push(["Durão", a.stage >= 3 ? 6 : 4]);
   if (learned(a, "otherGift"))
@@ -412,6 +439,9 @@ export function effortRules(a: Agent, stats: Record<Attribute, number>) {
         ? 20
         : Math.floor(a.nex / 5);
   const bonuses: [string, number][] = [];
+  if (learned(a, "effortCombatant")) bonuses.push(["Combatente Esforçado", level]);
+  if (a.nex >= 5 && learned(a,"hellTraining")?.passiveChoice === "Pontaria e Reflexos")
+    bonuses.push(["Resistência do Treinamento", 1 + Math.floor(a.nex / 10)]);
   if (learned(a, "potential")) {
     const affinity =
       a.nex >= 50 &&
@@ -441,4 +471,73 @@ export function effortRules(a: Agent, stats: Record<Attribute, number>) {
     bonuses,
     bonus: bonuses.reduce((sum, [, v]) => sum + v, 0),
   };
+}
+
+/** Sheet training is derived so removing the source restores the original rank. */
+export function secretSkillBenefits(a: Agent, skill: string) {
+  let training = a.skills[skill] || 0;
+  const sources: { name: string; bonus: number }[] = [];
+  const train = (name: string, trainedBonus: number) => {
+    if (training < 5) training = 5;
+    else if (trainedBonus) sources.push({ name, bonus: trainedBonus });
+  };
+  const mark = sheetInventory(a).find(i => (i.catalogId || i.id) === ritualMark && eligible(a,i));
+  if (mark) {
+    const element = markedRituals.find(r => r.id === mark.passiveChoice)?.element;
+    const resistance = element === "Sangue" ? "Fortitude" : element === "Energia" ? "Reflexos" : element ? "Vontade" : "";
+    if (skill === "Ocultismo" || skill === resistance) train(mark.name, 0);
+  }
+  const hell = learned(a, "hellTraining");
+  if (hell?.passiveChoice?.split(" e ").includes(skill)) train(hell.name, 0);
+  const cqb = learned(a, "cqb");
+  if (cqb && (skill === "Pontaria" || skill === "Luta")) {
+    const ranged = (a.skills.Pontaria || 0) >= 5 || hell?.passiveChoice === "Pontaria e Reflexos";
+    const melee = (a.skills.Luta || 0) >= 5 || hell?.passiveChoice === "Luta e Fortitude";
+    if (ranged && melee) sources.push({ name: cqb.name, bonus: 2 });
+    else if (skill === (ranged ? "Luta" : "Pontaria")) train(cqb.name, 0);
+  }
+  if (skill === "Medicina" && activeAccessories(a).some(i => (i.catalogId || i.id) === "as09-aliado-drone-drone-medico")) train("Drone Médico", 0);
+  const trainingPowers: [Power, string, number][] = [
+    ["curiosity","Ocultismo",2], ["streetInstinct","Crime",2],
+    ["vehicleFan","Pilotagem",2], ["defensiveDriver","Pilotagem",2],
+    ["explosivesTraining","Profissão",5],
+  ];
+  for (const [key, grantedSkill, trainedBonus] of trainingPowers) {
+    if (skill !== grantedSkill) continue;
+    const power = learned(a, key);
+    if (power) train(power.name, trainedBonus);
+  }
+  if (skill === "Ocultismo") {
+    const experiment = learned(a, "experiment"), scar = learned(a, "scar");
+    if (experiment) train(experiment.name, 2);
+    if (scar) sources.push({name: scar.name, bonus: 2});
+  }
+  if (["Diplomacia", "Enganação", "Intuição"].includes(skill)) {
+    const penalties: [Power, number][] = [["appalling",-10],["maimed",-10],["tested",-5],["pierced",-5],["experiment",-2],["scar",-2]];
+    for (const [key, bonus] of penalties) {
+      const stage = learned(a, key);
+      if (stage) { sources.push({name: stage.name, bonus}); break; }
+    }
+  }
+  return {training, sources};
+}
+
+export function supplementResistances(a:Agent) {
+  const rows: {label:string;amount:number;source:string}[]=[];
+  const items=sheetInventory(a);
+  const regret=items.find(i=>(i.catalogId||i.id)==="as01-origem-transtornado-arrependido-power" && i.quantity>0);
+  if (regret) {
+    const known=new Set(items.filter(i=>i.quantity>0 && (i.nex||0)<=a.nex && (i.kind==="Ritual" || i.subtype==="Poder paranormal") && /\bSangue\b/i.test(i.element||"")).map(i=>i.catalogId||i.name));
+    rows.push({label:"contra dano mental",amount:2+Math.floor(known.size/2),source:regret.name});
+  }
+  const worn = new Set(activeAccessories(a).map(i => i.id));
+  for(const i of items) {
+    if(!i.quantity || (i.accessoryType ? !worn.has(i.id) : !i.equipped)) continue;
+    const id=i.catalogId||i.id;
+    if(id==="as03-item-amaldicoado-armaduras-dos-couracas") rows.push({label:"contra Sangue",amount:10,source:i.name},{label:"contra balístico, impacto e perfuração",amount:5,source:i.name});
+    if(id==="as09-item-operacional-escudo-balistico-led") rows.push({label:"contra balístico",amount:10,source:i.name});
+    if(id==="as05-item-amaldicoado-joias-da-mente") rows.push({label:"contra dano mental",amount:10,source:i.name});
+    if(id==="as02-item-amaldicoado-elmo-do-colosso") rows.push({label:"contra dano",amount:10,source:i.name});
+  }
+  return rows;
 }

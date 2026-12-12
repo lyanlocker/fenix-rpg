@@ -51,6 +51,8 @@ const schema = z.object({
     .array(
       z.object({
         id: z.string(),
+        preparedAmmo: num.int().min(0).max(100000).optional(),
+        ammoAllowance: num.int().min(0).max(600).optional(),
         usesRemaining: num.int().min(0).max(3).optional(),
         image: z.string().max(itemImageLimit).refine(validItemImage).optional(),
         name: z.string().max(150),

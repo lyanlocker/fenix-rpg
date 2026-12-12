@@ -1,3 +1,4 @@
+import { markForRitual, setMarkUsed } from "../books";
 import { resistanceRule, ritualTableRule } from "../ritual-table";
 import { catalogElement } from "../catalog-elements";
 import { ritualAttribute } from "../sheet-passives";
@@ -1044,6 +1045,11 @@ export function executeCombatCommand(
             ? fixedBonus(ritualModifiers, "ritualCost", face, option.item)
             : 0;
           if (ritual) cost = Math.max(cost > 0 ? 1 : 0, cost + ritualDiscount);
+          if (option.id.startsWith("macula:") && option.item) {
+            const mark = markForRitual(face, option.item);
+            if (!mark || mark.dailyActive) fail("A Mácula Ritualística já foi usada nesta cena.");
+            face.inventory = setMarkUsed(face, mark!, true);
+          }
           const usesAttackCredit =
             option.effect === "attack" &&
             action === "standard" &&

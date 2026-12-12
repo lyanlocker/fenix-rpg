@@ -1,5 +1,5 @@
 import {dailyPower,elementChoice,learned,matchesPower} from "./sheet-passives";
-import { sheetInventory } from "./books";
+import { correctCatalogNotes, sheetInventory } from "./books";
 import { bookCatalog } from "./books";
 import {
   effectiveAttributes,
@@ -46,7 +46,7 @@ export function combatItem(item: Item): Item {
     matches.length === 1 && matches[0].kind === item.kind
       ? matches[0]
       : undefined;
-  const result = { ...item };
+  const result = { ...correctCatalogNotes(item) };
   if (source) {
     result.catalogId ||= source.id;
     result.bookId ||= source.bookId;
@@ -57,7 +57,7 @@ export function combatItem(item: Item): Item {
     if (legacyNotes[source.id] === item.notes) result.notes = source.notes;
   }
   if (!result.execution?.trim()) {
-    const notes = item.notes;
+    const notes = result.notes;
     const declared = notes.match(
       /execu[çc][aã]o\s*:\s*([^\n.;]+?)(?=[.;\n]|\s+(?:alcance|alvo|[aá]rea|dura[çc][aã]o|resist[eê]ncia)\s*:|$)/i,
     )?.[1];

@@ -1,5 +1,5 @@
 import { ritualTableRule } from "./ritual-table";
-import { sheetInventory } from "./books";
+import { markForRitual, sheetInventory } from "./books";
 import { learned, protectionType } from "./sheet-passives";
 import {
   powerRule,
@@ -743,6 +743,12 @@ export function combatOptions(
     );
     if (action)
       options.push({ ...base, action, effect: "generic", target: "any" });
+  }
+  for (const option of [...options]) {
+    if (!option.item || option.pe <= 0) continue;
+    const mark = markForRitual(a, option.item);
+    if (mark && !mark.dailyActive) options.push({...option, id:"macula:" + option.id,
+      name:option.name + " (Mácula Ritualística)", pe:0, limit:"scene"});
   }
   return options;
 }

@@ -8,6 +8,7 @@ export const elements = [
   "Conhecimento",
   "Energia",
   "Medo",
+  "Transmissão",
 ] as const;
 const byId: Readonly<Record<string, string>> = { ...equipment, ...fixed };
 const variable = new Set([

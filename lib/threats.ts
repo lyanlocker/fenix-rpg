@@ -1,4 +1,5 @@
 import raw from "./data/threat-catalog.json";
+import secretThreats from "./data/secret-threats.json";
 import { z } from "zod";
 import type { Attribute } from "./rules";
 import { threatArtwork } from "./threat-art";
@@ -9,6 +10,7 @@ export const threatElements = [
   "Energia",
   "Medo",
   "Realidade",
+  "Transmissão",
 ] as const;
 export type ThreatElement = (typeof threatElements)[number];
 export type Threat = {
@@ -30,13 +32,14 @@ export type Threat = {
   page: number;
   pdfPage?: number;
 };
-export const threatCatalog = raw as Threat[];
+export const threatCatalog = [...raw, ...secretThreats] as Threat[];
 export const elementColors: Record<ThreatElement, string> = {
   Sangue: "#ef777f",
   Morte: "#b6b1cf",
   Conhecimento: "#e8c56d",
   Energia: "#b68afa",
   Medo: "#e7e8ed",
+  Transmissão: "#79c4d6",
   Realidade: "#79bdaf",
 };
 const integer = z.number().int().min(0).max(1000000);

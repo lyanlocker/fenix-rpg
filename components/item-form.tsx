@@ -1,11 +1,13 @@
 "use client";
+import { markedRituals, ritualMark } from "@/lib/books";
+import { rollDamageDice } from "@/lib/combat-dice";
 import { monstrousElement } from "@/lib/catalog-elements";
 import { useGame } from "./game-shell";
 import ItemImagePicker from "./item-image-picker";
 import { githubApi } from "@/lib/github-api";
 import { useState } from "react";
 import { Modal } from "./ui";
-import { skillAttributes, damage, accessoryType, type Item } from "@/lib/rules";
+import { skillAttributes, accessoryType, type Item } from "@/lib/rules";
 import { isAttributeIncrease, isDailyChoice, passiveChoices, matchesPower, protectionType } from "@/lib/sheet-passives";
 import {baseChoices,customResourcePower,type ResourceBases} from "@/lib/resource-base";
 import { effectiveCategory } from "@/lib/curses";
@@ -33,6 +35,8 @@ export default function ItemForm({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const accessory = accessoryType(i);
+  const fixedAccessory = !!accessory && /^as\d{2}-/.test(i.catalogId || i.id);
+  const marked = (i.catalogId || i.id) === ritualMark;
   const daily = isDailyChoice(i);
   const choices = passiveChoices(i);
   const text = (key: keyof Item, label: string, placeholder = "") => (
@@ -65,9 +69,9 @@ export default function ItemForm({
       return setError("Escolha a opção do poder para calcular seus efeitos.");
     if (requireCircle && i.kind === "Ritual" && !i.circle)
       return setError("Defina o círculo deste ritual antes de adicioná-lo.");
-    if (accessory && !i.accessorySkill)
+    if (accessory && !fixedAccessory && !i.accessorySkill)
       return setError("Selecione a perícia beneficiada pelo acessório.");
-    if (accessory && i.accessorySkill === i.extraSkill)
+    if (accessory && i.extraSkill && i.accessorySkill === i.extraSkill)
       return setError("A função adicional deve beneficiar outra perícia.");
     if (i.kind === "Arma") {
       const compatible = new Set(
@@ -83,7 +87,7 @@ export default function ItemForm({
         );
     }
     try {
-      if (i.damage) damage(i.damage, () => 1);
+      if (i.damage) rollDamageDice(i.damage, () => 1);
       setBusy(true);
       let image = i.image;
       if (
@@ -153,10 +157,10 @@ export default function ItemForm({
               </select></label>)}
           </details>}
           {!!choices.length && <label>
-            {daily ? "Elemento da etapa diária" : matchesPower(i,"rational") ? "Atributo dos PE / PD" : "Opção que altera o cálculo da ficha"}
+            {marked ? "Ritual da mácula (1º círculo)" : daily ? "Elemento da etapa diária" : matchesPower(i,"rational") ? "Atributo dos PE / PD" : "Opção que altera o cálculo da ficha"}
             <select value={i.passiveChoice || ""} onChange={e=>setI({...i,passiveChoice:e.target.value || undefined,...(matchesPower(i,"enhancement") ? {element:e.target.value || undefined} : {}),dailyActive:i.dailyActive && !!e.target.value})}>
               <option value="">{matchesPower(i,"rational") ? "Maior entre PRE e INT" : "Selecione, se aplicável"}</option>
-              {choices.map(choice=><option key={choice}>{choice}</option>)}
+              {marked ? markedRituals.map(r => <option key={r.id} value={r.id}>{r.name} · {r.element}</option>) : choices.map(choice=><option key={choice}>{choice}</option>)}
             </select>
           </label>}
           {(matchesPower(i,"knowledge") || (matchesPower(i,"enhancement") && i.attuned)) && <label>Perícia com atributo substituído
@@ -171,7 +175,7 @@ export default function ItemForm({
               {inventory.filter(entry=>entry.kind === "Item").map(entry=><option key={entry.id} value={entry.id}>{entry.name}</option>)}
             </select>
           </label>}
-          {i.kind === "Item" && !protectionType(i) && (
+          {i.kind === "Item" && !fixedAccessory && !protectionType(i) && (
             <label>
               Tipo de acessório
               <select
@@ -238,6 +242,7 @@ export default function ItemForm({
                   Adicional)
                 </label>
               )}
+              {!fixedAccessory && <>
               <label>
                 Perícia beneficiada
                 <select
@@ -306,6 +311,7 @@ export default function ItemForm({
                 uso. Máximo de duas vestimentas ativas. Categoria efetiva:{" "}
                 {effectiveCategory(i)}.
               </p>
+              </>}
             </>
           )}
           {i.kind === "Arma" && (
