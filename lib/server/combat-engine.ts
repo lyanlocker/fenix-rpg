@@ -1080,9 +1080,10 @@ export function executeCombatCommand(
           event.text = `${option.name}${targets.length ? ` → ${targets.map((t) => t.name).join(", ")}` : ""}.`;
           if (command.followUpHitId)
             event.text += ` Segurar o Gatilho: acerto anterior confirmado, custo de ${cost} ${face.determination ? "PD" : "PE"}.`;
+          const tableName = ritual && ritualTableRule(option.name) ? option.name : option.item ? combatRuleName(option.item) : "";
           const tableRule =
             ritual && !option.rule
-              ? ritualTableRule(combatRuleName(option.item!))
+              ? ritualTableRule(tableName)
               : undefined;
           if (
             option.item &&
@@ -1115,7 +1116,7 @@ export function executeCombatCommand(
               fixedBonus(contributions, "ritualDC", face, option.item);
             if (tableRule?.save)
               event.ritualCheck = {
-                name: combatRuleName(option.item!),
+                name: tableName,
                 dc,
                 tested: [],
               };

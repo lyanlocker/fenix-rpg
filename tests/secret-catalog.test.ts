@@ -1,3 +1,4 @@
+import { ritualTableRule } from "../lib/ritual-table";
 import { setMarkUsed } from "../lib/books";
 import { passivePowerContributions } from "../lib/power-effects";
 import { supplementResistances } from "../lib/sheet-passives";
@@ -287,5 +288,23 @@ test("o ritual escolhido oferece uma conjuração básica gratuita por cena com 
   );
   assert.ok(
     combatOptions(a).some((o) => o.item?.catalogId === ritual.id && o.pe > 0),
+  );
+});
+
+test("as formas avançadas de Rajada Caótica cobram o custo e usam o dano da edição", () => {
+  const a = newAgent();
+  a.className = "Ocultista";
+  a.nex = 85;
+  a.inventory = [get("Rajada Caótica")];
+  const variants = combatOptions(a).filter(
+    (o) => o.item?.name === "Rajada Caótica",
+  );
+  assert.deepEqual(
+    variants.map((o) => [o.pe, ritualTableRule(o.name)?.damage?.[0][1]]),
+    [
+      [3, "8d6"],
+      [6, "8d8"],
+      [10, "8d10"],
+    ],
   );
 });

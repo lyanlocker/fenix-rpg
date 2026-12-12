@@ -195,10 +195,8 @@ export default function ItemForm({
               </select>
             </label>
           )}
-          {i.kind === "Poder" &&
-            (i.subtype === "Poder paranormal" ||
-              /Afinidade:/i.test(i.notes) ||
-              i.name === "Surto Temporal") && (
+          {((i.kind === "Poder" && (i.subtype === "Poder paranormal" || /Afinidade\s*[:.]/i.test(i.notes) || i.name === "Surto Temporal")) ||
+              (i.kind === "Ritual" && /requer[^.]*afinidade/i.test((i.discente || "") + " " + (i.verdadeiro || "")))) && (
               <label className="check span-all">
                 <input
                   type="checkbox"
@@ -206,7 +204,7 @@ export default function ItemForm({
                   onChange={(e) => setI({ ...i, attuned: e.target.checked })}
                 />{" "}
                 Afinidade paranormal ativa (requer NEX 50%): aplicar a versão de
-                afinidade descrita neste poder.
+                afinidade descrita nesta regra.
               </label>
             )}
           {i.kind === "Item" &&
