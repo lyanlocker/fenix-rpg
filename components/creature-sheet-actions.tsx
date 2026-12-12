@@ -187,6 +187,21 @@ export default function CreatureSheetActions({
             p.timing !== "Presença" && (
               <p>Escolha um alvo para testar a resistência.</p>
             )}
+          {onAction && target && p.timing !== "Presença" && (
+            <details>
+              <summary>Informar resistência e DT</summary>
+              <form onSubmit={e => {
+                e.preventDefault();
+                const fields = new FormData(e.currentTarget);
+                void send({kind:"creaturePower", note:p.name.slice(0,300), resistance:{
+                  save: fields.get("save") as "Fortitude" | "Reflexos" | "Vontade", dc:Number(fields.get("dc"))}});
+              }}>
+                <label>Resistência<select name="save">{["Fortitude","Reflexos","Vontade"].map(skill => <option key={skill}>{skill}</option>)}</select></label>
+                <label>DT da habilidade<input name="dc" type="number" min={1} max={999} required /></label>
+                <button disabled={disabled}>Pedir teste ao alvo</button>
+              </form>
+            </details>
+          )}
           {powerDice(p.text).map((d) => (
             <span className="gm-dice-pair" key={d}>
               <button

@@ -405,10 +405,11 @@ test("fixed source rules avoid the catalog false positives identified in the aud
   assert.equal(powerRule(get("Arma de Sangue"), a).action, "move");
 });
 
-test("the complete 933-power catalog compiles without throwing or inventing an implicit standard action", () => {
+test("the complete power catalog compiles without throwing or inventing an implicit standard action", () => {
   const { a } = setup();
   const powers = bookCatalog.filter((i) => i.kind === "Poder");
-  assert.equal(powers.length, 933);
+  assert.equal(powers.filter(item => !item.id.startsWith("as")).length, 933);
+  assert.ok(powers.length > 1000);
   for (const item of powers) {
     const rule = powerRule(item, a);
     assert.ok(Number.isInteger(rule.pe) && rule.pe >= 0, item.name);

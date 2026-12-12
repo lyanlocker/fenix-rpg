@@ -1,5 +1,6 @@
+import { maxRitualCircle } from "./alternate";
 import { ritualTableRule } from "./ritual-table";
-import { sheetInventory } from "./books";
+import { markForRitual, sheetInventory } from "./books";
 import { learned, protectionType } from "./sheet-passives";
 import {
   powerRule,
@@ -743,6 +744,26 @@ export function combatOptions(
     );
     if (action)
       options.push({ ...base, action, effect: "generic", target: "any" });
+  }
+  for (const base of [...options]) {
+    const item = base.item;
+    if (item?.kind !== "Ritual" || !/^as\d{2}-/.test(item.catalogId || item.id) || base.rule) continue;
+    for (const version of ["discente", "verdadeiro"] as const) {
+      const text = item[version];
+      const extra = text?.match(/\(\+(\d+)\s*PE\)/i);
+      if (!text || !extra) continue;
+      const circle = Number(text.match(/requer\s+(\d)[º°ªo]?\s*c[ií]rculo/i)?.[1] || item.circle);
+      if (maxRitualCircle(a.className, a.nex) < circle || (/requer[^.]*afinidade/i.test(text) && (!item.attuned || a.nex < 50))) continue;
+      const label = version === "discente" ? "Discente" : "Verdadeiro";
+      options.push({...base, id:version + ":" + base.id, name:item.name + " · " + label,
+        pe:base.pe + Number(extra[1]), description:text});
+    }
+  }
+  for (const option of [...options]) {
+    if (!option.item || option.pe <= 0) continue;
+    const mark = markForRitual(a, option.item);
+    if (mark && !mark.dailyActive) options.push({...option, id:"macula:" + option.id,
+      name:option.name + " (Mácula Ritualística)", pe:0, limit:"scene"});
   }
   return options;
 }

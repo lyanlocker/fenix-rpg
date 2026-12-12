@@ -51,11 +51,16 @@ import { Modal, download } from "./ui";
 import AgentEditor from "./agent-editor";
 import ItemForm from "./item-form";
 import { passiveChoices, alignDailyStage, categoryDiscount, garmentLimit, matchesPower, protectionStats, protectionType, wearProtection } from "@/lib/sheet-passives";
-import { sheetInventory } from "@/lib/books";
+import { supplementResistances } from "@/lib/sheet-passives";
+import { ammoPowerId, isAmmoPack, prepareAmmo } from "@/lib/secret-inventory";
+import { electricInstrument, instrumentPower, transformInstrument } from "@/lib/secret-inventory";
+import { sceneRecoveries, sceneTest } from "@/lib/secret-scene";
+import { bookCatalog, markForRitual, ritualMark, setMarkUsed, sheetInventory } from "@/lib/books";
 import { normalize } from "@/lib/catalog";
 import ElementFilter from "./element-filter";
 import { catalogElement, matchesElement } from "@/lib/catalog-elements";
 import { CatalogPicker } from "./library";
+import SheetRuleResolution from "./sheet-rule-resolution";
 import ConditionManager from "./condition-manager";
 import CursePicker from "./curse-picker";
 import WeaponModificationPicker from "./weapon-modification-picker";
@@ -309,8 +314,8 @@ export default function CharacterSheet({ id }: { id: string }) {
     try {
       if (p.inventory && !p.resources) {
         const capped = maximums({...agent,...p});
-        if (agent.resources.pv > capped.pv || agent.resources.pe > capped.pe || agent.resources.pd > capped.pd)
-          p = {...p, resources:{...agent.resources, pv:Math.min(agent.resources.pv,capped.pv), pe:Math.min(agent.resources.pe,capped.pe), pd:Math.min(agent.resources.pd,capped.pd)}};
+        if (agent.resources.san > capped.san || agent.resources.pv > capped.pv || agent.resources.pe > capped.pe || agent.resources.pd > capped.pd)
+          p = {...p, resources:{...agent.resources, san:Math.min(agent.resources.san,capped.san), pv:Math.min(agent.resources.pv,capped.pv), pe:Math.min(agent.resources.pe,capped.pe), pd:Math.min(agent.resources.pd,capped.pd)}};
       }
       const updated =
         otherFace && faceAvailable && stored?.alternate
@@ -427,7 +432,7 @@ export default function CharacterSheet({ id }: { id: string }) {
   }
   const selectedElement = sectionElements[section] || "";
   const itemQuery = sectionSearch[section] || "";
-  const items = (section === "Poderes" ? sheetInventory(a) : a.inventory).filter((i) =>
+  const items = sheetInventory(a).filter((i) =>
     section === "Inventário"
       ? i.kind === "Item" && i.subtype !== "Maldição"
       : section === "Armas"
@@ -579,6 +584,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                   resistência ao confirmar o dano.
                 </p>
               )}
+              {supplementResistances(a).map(r => <p className="hint" key={r.source+r.label}>{r.source} · RD {r.amount} {r.label}</p>)}
               <ConditionManager
                 conditions={a.conditions}
                 onChange={(conditions) => save({ conditions })}
@@ -838,7 +844,13 @@ export default function CharacterSheet({ id }: { id: string }) {
                     </h3>
                   </div>
                 ) : (
-                  items.map((i) => (
+                  items.map((i) => {
+                    const effect = sceneTest(i, a);
+                    const id = i.catalogId || i.id;
+                    const mark = markForRitual(a, i);
+                    const formula = weaponDamage(i) + (id === electricInstrument ? "+" + effective.PRE : "");
+                    const damageParts = sharedToken ? formula.split(/\+(?=\d+d)/i) : [formula];
+                    return (
                     <article
                       key={i.id}
                       className="sheet-item"
@@ -858,7 +870,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                               {protectionType(i)
                                 ? `${i.equipped ? "Equipada" : "Guardada"} · ${carriedSpaces(a, i)} espaços · Categoria ${effectiveCategory(i, categoryDiscount(a, i))}`
                                 : accessoryType(i)
-                                  ? `${accessoryType(i)} · ${i.equipped === false ? "sem uso" : "em uso"} · ${i.accessorySkill || "perícia a definir"} +${i.accessoryBonus || 2} · Categoria ${effectiveCategory(i, categoryDiscount(a, i))}`
+                                  ? `${accessoryType(i)} · ${i.equipped === false ? "sem uso" : "em uso"} · ${i.accessorySkill ? i.accessorySkill + " +" + (i.accessoryBonus || 2) : /^as\d{2}-/.test(id) ? "efeito próprio" : "perícia a definir"} · Categoria ${effectiveCategory(i, categoryDiscount(a, i))}`
                                   : i.kind === "Arma"
                                     ? `${weaponDamage(i) || "Dano não definido"} · Crítico ${weaponCritical(i) || "—"} · ${weaponRange(i) || "Alcance não definido"} · ${weaponSpaces(i)} espaços · Categoria ${effectiveCategory(i, categoryDiscount(a, i))}`
                                     : i.kind === "Ritual"
@@ -909,20 +921,11 @@ export default function CharacterSheet({ id }: { id: string }) {
                               {skillBonus(a, i.attackSkill || "Luta").total +
                                 weaponAttackBonus(i)}
                             </button>
-                            <button
-                              disabled={busy || !weaponDamage(i)}
-                              onClick={() =>
-                                void roll(
-                                  "Dano · " + i.name,
-                                  1,
-                                  0,
-                                  weaponDamage(i),
-                                )
-                              }
-                            >
-                              <Dices size={16} />
-                              Rolar dano
-                            </button>
+                            {damageParts.map((formula,index,parts) => <button
+                              key={index} disabled={busy || !formula}
+                              onClick={() => void roll("Dano · " + i.name + (parts.length > 1 ? " · "+formula : ""),1,0,formula)}>
+                              <Dices size={16} /> Rolar dano{parts.length > 1 ? " · "+formula : ""}
+                            </button>)}
                             <button onClick={() => setCurseTarget(i)}>
                               Adicionar maldição
                             </button>
@@ -1051,7 +1054,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                           <p className="item-meta">
                             {i.accessorySkill
                               ? `${i.accessorySkill} +${i.accessoryBonus || 2}`
-                              : "Configure a perícia no editor."}
+                              : /^as\d{2}-/.test(id) ? "Consulte o efeito do item abaixo." : "Configure a perícia no editor."}
                             {i.extraSkill
                               ? ` · ${i.extraSkill} +${i.extraBonus || 2} (função adicional)`
                               : ""}
@@ -1100,6 +1103,16 @@ export default function CharacterSheet({ id }: { id: string }) {
                           )}
                         </>
                       )}
+                          {effect && <details><summary>Teste na cena</summary><p>{effect.trigger}</p>
+                            {effect.skills.map(skill => <button key={skill} disabled={busy} onClick={()=>void run(async()=>{
+                              const key=a.determination?"pd":"pe";
+                              if(a.resources[key]<effect.cost) throw Error("Recurso insuficiente.");
+                              const extra = effect.bonusDie ? await game.roll(a,i.name+" · bônus",1,0,effect.bonusDie,false,null,sharedToken || undefined) : undefined;
+                              const result=await game.roll(a,i.name+" · "+skill,effective[combatSkillAttribute(a,skill)] + (effect.pool || 0),skillBonus(a,skill).total+effect.bonus+(extra?.total || 0),"",false,null,sharedToken || undefined);
+                              if(effect.cost) await changeResource(key,-effect.cost);
+                              setResult(result);
+                            })}>{skill} +{effect.bonusDie || (effect.pool ? effect.pool + "d20" : effect.bonus)}{effect.cost ? " · "+effect.cost+" "+(a.determination?"PD":"PE") : ""}</button>)}
+                          </details>}
                       {(i.kind === "Ritual" ||
                         i.kind === "Poder" ||
                         giftDefinition(i)) && (
@@ -1109,7 +1122,51 @@ export default function CharacterSheet({ id }: { id: string }) {
                               .filter(Boolean)
                               .join(" · ")}
                           </p>
+                          {id === instrumentPower && <details><summary>Transformar instrumento no interlúdio ou antes da missão</summary>
+                            <form onSubmit={e => {
+                              e.preventDefault();
+                              const itemId = String(new FormData(e.currentTarget).get("instrument"));
+                              const profile = bookCatalog.find(entry => entry.id === electricInstrument)!;
+                              void run(() => save({inventory:transformInstrument(a.inventory,itemId,profile)}));
+                            }}>
+                              <label>Instrumento que você sabe tocar<select name="instrument" required defaultValue="">
+                                <option value="">Escolha no inventário</option>
+                                {a.inventory.filter(entry => entry.kind === "Item" && entry.quantity > 0).map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                              </select></label>
+                              <button disabled={busy}>Transformar em arma de Energia</button>
+                            </form></details>}
+                          {(i.catalogId || i.id) === ammoPowerId && <details>
+                            <summary>Municiar no interlúdio</summary>
+                            <button disabled={busy || effective.INT < 1} onClick={() => void run(async () => {
+                              const roll = await game.roll(a,i.name,1,0,effective.INT+"d6",false,null,sharedToken || undefined);
+                              await save({inventory:a.inventory.map(entry=>entry.id===i.id ? {...entry,ammoAllowance:roll.total} : entry)});
+                              setResult(roll);
+                            })}>Rolar novo preparo · {effective.INT}d6</button>
+                            {!!i.ammoAllowance && <form onSubmit={e=>{
+                              e.preventDefault();
+                              const values=new FormData(e.currentTarget);
+                              void run(()=>save({inventory:prepareAmmo(a.inventory,i.id,String(values.get("pack")),Number(values.get("count")))}));
+                            }}>
+                              <label>Pacotes disponíveis<select name="pack" required>{a.inventory.filter(entry=>isAmmoPack(entry) && entry.quantity>(entry.preparedAmmo||0)).map(pack=><option key={pack.id} value={pack.id}>{pack.name} ({pack.quantity-(pack.preparedAmmo||0)})</option>)}</select></label>
+                              <label>Quantidade · saldo {i.ammoAllowance}<input name="count" type="number" min="1" max={i.ammoAllowance} defaultValue="1" required /></label>
+                              <button disabled={busy}>Preparar sem ocupar espaço</button>
+                            </form>}
+                          </details>}
                           <div className="actions">
+                            {i.dailyActive && ["as05-poder-de-classe-folego-de-emergencia","as05-poder-de-classe-meditacao-ocultista"].includes(i.catalogId || i.id) && <button disabled={busy} onClick={()=>void run(()=>save({inventory:a.inventory.map(entry=>entry.id===i.id?{...entry,dailyActive:false}:entry)}))}>Iniciar {i.name === "Meditação Ocultista" ? "novo interlúdio" : "nova cena"}</button>}
+                            {id === ritualMark && i.dailyActive && <button disabled={busy} onClick={() => void run(() => save({inventory:setMarkUsed(a,i,false)}))}>Renovar Mácula em nova cena</button>}
+                            {mark && <button disabled={busy || mark.dailyActive} onClick={() => void run(async () => {
+                              await save({inventory:setMarkUsed(a,mark,true)});
+                              game.setNotice(i.name + " conjurado com a Mácula Ritualística (forma básica).");
+                            })}>Conjurar forma básica pela Mácula · 0 {a.determination ? "PD" : "PE"}</button>}
+                            {id === "as05-poder-de-classe-folego-de-emergencia" && <p className="hint">Use quando estiver machucado e houver uma ameaça presente.</p>}
+                            {sceneRecoveries(a,i).map(recovery => <button key={recovery.label} disabled={busy || i.dailyActive} onClick={() => void run(async () => {
+                              const rolled = recovery.dice ? await game.roll(a,i.name,1,0,recovery.dice,false,null,sharedToken || undefined) : undefined;
+                              if (rolled) setResult(rolled);
+                              const key = recovery.resource;
+                              await save({inventory:a.inventory.map(entry => entry.id === i.id ? {...entry, dailyActive:true} : entry),
+                                resources:{...a.resources,[key]:Math.min(maximums(a)[key],a.resources[key]+(recovery.amount ?? rolled!.total))}});
+                            })}>{recovery.label} · +{recovery.dice || recovery.amount} {recovery.resource.toUpperCase()}</button>)}
                             <button
                               disabled={
                                 busy ||
@@ -1154,9 +1211,10 @@ export default function CharacterSheet({ id }: { id: string }) {
                           </div>
                         </>
                       )}
+                      {(i.bookId?.startsWith("as") || i.bookId === "04" || i.bookId === "06") && i.quantity > 0 && (i.nex || 0) <= a.nex && <SheetRuleResolution agent={a} busy={busy} apply={resolve => void run(() => save(resolve()))} />}
                       <RuleDetails item={i} showArtwork={false} />
                     </article>
-                  ))
+                  );})
                 )}
               </section>
             )}

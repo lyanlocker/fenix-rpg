@@ -1,3 +1,4 @@
+import { electricInstrument } from "./secret-inventory";
 import { combatSkillAttribute, combatRuleName } from "./combat-metadata";
 import {
   check,
@@ -104,6 +105,7 @@ export function weaponRollSuggestion(a: Agent, item: Item) {
         : "FOR";
   const bonus = skillBonus(a, skill).total + weaponAttackBonus(item);
   let damage = weaponDamage(item);
+  if ((item.catalogId || item.id) === electricInstrument) damage += "+" + attributes.PRE;
   if (melee) {
     const fixed =
       Number(/([+-]\d+)$/.exec(damage)?.[1] || 0) +

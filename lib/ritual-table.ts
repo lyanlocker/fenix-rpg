@@ -10,6 +10,12 @@ type RitualTableRule = {
   onPass?: string[];
 };
 const rules: Record<string, RitualTableRule> = {
+  "rajada caótica": {guide:"O alvo testa Reflexos contra a DT do ritual.", save:"Reflexos", success:"metade", damage:[["Energia","8d6"]], maxTargets:1},
+  "rajada caótica · discente": {guide:"O alvo testa Reflexos contra a DT do ritual.", save:"Reflexos", success:"metade", damage:[["Energia","8d8"]], maxTargets:1},
+  "rajada caótica · verdadeiro": {guide:"Resolva o primeiro raio. Cada raio seguinte exige outra ação padrão até o fim da cena.", save:"Reflexos", success:"metade", damage:[["Energia","8d10"]], maxTargets:1},
+  "labirinto mental": {guide:"O alvo testa Vontade. Durante o efeito, repete o teste no início dos seus turnos.", save:"Vontade", success:"anula", maxTargets:1},
+  "mapa sanguíneo": {guide:"Cada ser na área pode testar Vontade para escapar da detecção.", save:"Vontade", success:"anula"},
+  "passagem de conhecimento": {guide:"Aplique a transferência de acordo com os envolvidos e a forma escolhida. Resolva a resistência com Vontade quando ela se aplicar.", save:"Vontade", success:"anula"},
   "amaldiçoar tecnologia": {
     guide:
       "Indique um acessório ou uma arma de fogo e aplique a modificação escolhida até o fim da cena.",

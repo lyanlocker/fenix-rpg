@@ -138,12 +138,6 @@ export function modifierLabel(m: PowerModifier) {
   };
   return `${m.amount.startsWith("-") ? "" : "+"}${m.amount} ${m.skill || m.attribute || statNames[m.stat]}${scope[m.scope]}${m.element ? ` (${m.element})` : ""}${m.saves ? " · resistência: " + m.saves.join(" ou ") : ""}${m.personalOnly ? " · alcance pessoal, alvo você" : ""}`;
 }
-const badSources: Record<string, string> = {
-  "book-097072eee969e547":
-    "A descrição de Ser Expurgado mistura colunas de elementos. O mestre precisa conferir a fonte antes de definir o efeito.",
-  "book-11d1a0dddcaf9ec5":
-    "A descrição de Ser Mutilado mistura colunas. O mestre precisa conferir a fonte antes de definir o efeito.",
-};
 function scopeFor(text: string): PowerScope {
   return /ritua/.test(text)
     ? "ritual"
@@ -228,13 +222,33 @@ export function powerRule(stored: Item, agent?: Agent): PowerRule {
   const item = combatItem(stored),
     name = normalizePower(combatRuleName(item));
   let raw = item.notes.split(/(?:Pr[eé]-requisito|Pr[eé] requisito)\s*:/i)[0];
-  const affinity = item.notes.match(/Afinidade\s*:\s*([\s\S]*)/i)?.[1];
-  raw = raw.split(/Afinidade\s*:/i)[0];
+  const affinity = item.notes.match(/Afinidade\s*[:.]\s*([\s\S]*)/i)?.[1];
+  raw = raw.split(/Afinidade\s*[:.]/i)[0];
   const useAffinity = !!item.attuned && (agent?.nex ?? 0) >= 50;
   let text = normalizePower(raw);
   const rule = baseRule(item, text);
   const id = item.catalogId || item.id;
-  if (badSources[id]) return { ...rule, blocked: badSources[id] };
+  if (["book-097072eee969e547","book-11d1a0dddcaf9ec5"].includes(id))
+    return {...rule, action:"free", passive:true, pe:0, warning:"O elemento e a etapa diária determinam os efeitos desta trilha."};
+  if (id === "as02-poder-de-classe-predador-perfeito")
+    return {...rule, action:"free", pe:5, limit:"round", grants:["standard"], condition:"A ação padrão adicional deve ter a intenção de causar dano."};
+  if (id === "as02-poder-paranormal-disparo-da-morte")
+    return {...rule, action:"free", pe:2, duration:"attack", modifiers:[mod("critical","2","ranged")],condition:"Antes de rolar um ataque com arma de fogo ou de disparo."};
+  if (id === "as02-poder-geral-estagio-terminal")
+    return {...rule, action:"free", pe:2, limit:"round", grants:["move"], condition:"Você está machucado."};
+  if (id === "as01-poder-de-classe-ritual-intenso")
+    return {...rule, passive:true, pe:0, modifiers:[mod("damage","PRE","ritual"), mod("healing","PRE","ritual")]};
+  if (id === "as01-poder-geral-cicatrizes-expostas")
+    return {...rule, action:"move", duration:"scene", pe:0, modifiers:[mod("damage","1d8"), {...mod("testDice","-1"), skill:"Vontade"}], condition:"A cicatriz foi exposta nesta cena."};
+  if (id === "as09-poder-de-classe-tiro-intuitivo")
+    return {...rule, action:"free", duration:"attack", pe:2, modifiers:[mod("critical","2","ranged")], condition:"O ataque é à distância e foi feito sem mirar."};
+  if (id === "as05-poder-de-classe-treinado-nas-telas")
+    return {...rule, action:"free", pe:1, duration:"test", modifiers:["Iniciativa","Reflexos"].map(skill=>({...mod("skill","INT"),skill})),condition:"O próximo teste é de Iniciativa ou Reflexos."};
+  if (id === "as03-poder-de-classe-vitalidade-sofrida" || id === "as04-poder-de-classe-combatente-esforcado" || id === "as09-origem-treinado-pela-hell-hunters-power")
+    return {...rule, passive:true, pe:0, warning:"Os máximos são calculados na ficha."};
+  if (id === "as01-poder-geral-curiosidade-oculta" || id === "as04-habilidade-de-trilha-meus-bebes" || id === "as05-poder-geral-apaixonado-por-veiculos" || id === "as01-poder-geral-instintos-urbanos" || id === "as05-poder-geral-direcao-defensiva" || id === "as09-habilidade-de-trilha-cqb")
+    return {...rule, action:"free", manual:true, pe:0, warning:"O treinamento é aplicado na ficha. Consulte a regra para os efeitos condicionais."};
+
   // Explicit, source-independent mechanics already identified by the complete rule name.
   if (name === "ataque especial")
     return {

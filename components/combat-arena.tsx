@@ -1,4 +1,5 @@
 "use client";
+import { supplementResistances } from "@/lib/sheet-passives";
 import { ritualTableRule } from "@/lib/ritual-table";
 import { weaponType } from "@/lib/weapon-modifications";
 import { combatRuleName, combatSkillAttribute } from "@/lib/combat-metadata";
@@ -83,10 +84,12 @@ export function arenaEncounter(c: ArenaView): Encounter {
 }
 export function CombatEvents({
   events,
+  targetSheet,
   resolve,
   disabled = false,
 }: {
   events: CombatEvent[];
+  targetSheet?: (target: string) => Agent | undefined;
   resolve?: (c: CombatCommand, actorId: string) => void;
   disabled?: boolean;
 }) {
@@ -166,6 +169,20 @@ export function CombatEvents({
                     />
                   </label>
                 )}
+                {event.pending === "damage" && event.targetIds.length === 1 && targetSheet && (() => {
+                  const sheet = targetSheet(event.targetIds[0]);
+                  if (!sheet) return null;
+                  const resistances = supplementResistances(sheet);
+                  if (!resistances.length) return null;
+                  return <label>Resistência da ficha aplicável ao dano
+                    <select defaultValue="" onChange={change => {
+                      const input = change.currentTarget.form?.elements.namedItem("amount") as HTMLInputElement | null;
+                      if (input) input.value = String(Math.max(0, (event.proposedDamage || 0) - Number(change.currentTarget.value)));
+                    }}>
+                      <option value="">Usar dano original</option>
+                      {resistances.map(r => <option key={r.source + r.label} value={r.amount}>{r.source} · RD {r.amount} {r.label}</option>)}
+                    </select></label>;
+                })()}
                 <label>
                   Resolução do mestre
                   <input
@@ -197,6 +214,7 @@ export default function CombatArena({
   onCommand,
   master = false,
   masterConsole,
+  targetSheet,
   resolve,
 }: {
   combat: ArenaView;
@@ -206,6 +224,7 @@ export default function CombatArena({
   onCommand: (c: CombatCommand) => void;
   master?: boolean;
   masterConsole?: ReactNode;
+  targetSheet?: (target: string) => Agent | undefined;
   resolve?: (command: CombatCommand, id: string) => void;
 }) {
   const [category, setCategory] = useState<ActionCost | "powers" | "rituals">(
@@ -1402,6 +1421,7 @@ export default function CombatArena({
         )}
         <CombatEvents
           events={combat.events || []}
+          targetSheet={targetSheet}
           resolve={resolve}
           disabled={busy}
         />

@@ -40,6 +40,11 @@ export default function MasterCombatRoom({
   save: (encounter: Encounter) => Promise<void>;
 }) {
   const game = useGame();
+  const targetSheet = (id: string) => {
+    const participant = encounter.participants.find(p => p.id === id);
+    const sheet = participant && agents.find(a => a.id === participant.agentId);
+    return sheet && participant ? combatFace(sheet, participant) : undefined;
+  };
   const [open, setOpen] = useState(false),
     [rules, setRules] = useState(false),
     [error, setError] = useState("");
@@ -146,6 +151,7 @@ export default function MasterCombatRoom({
               </summary>
               <CombatEvents
                 events={encounter.combat.events}
+                targetSheet={targetSheet}
                 disabled={busy}
                 resolve={(c, id) => void act(c, id)}
               />
@@ -172,6 +178,7 @@ export default function MasterCombatRoom({
                 {consolePanel}
               </>
             }
+            targetSheet={targetSheet}
             resolve={act}
             busy={busy}
             error={error}

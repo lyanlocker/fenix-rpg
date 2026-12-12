@@ -33,6 +33,8 @@ const manual: string[] = [],
   failures: string[] = [];
 for (const t of catalog) {
   const entries = creaturePowers(t);
+  if (["02-bate-volta","02-sukita","02-lobohni"].includes(t.id) && !t.attacks.length)
+    manual.push(t.name + " — os Atos de Crueldade estão cadastrados; falta a página de ações do Guia das Marcas.");
   if (t.pv === null || t.defense === null) {
     manual.push(t.name + " — manifestação sem ficha numérica");
     continue;
