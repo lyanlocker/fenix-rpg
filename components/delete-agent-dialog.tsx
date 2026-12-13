@@ -39,7 +39,7 @@ export default function DeleteAgentDialog({
           /* Preserve damaged local storage; remote deletion is already confirmed. */
         }
       }
-      game.removeAgent(agent.id);
+      await game.removeAgent(agent.id);
       game.setNotice(
         scope === "shared"
           ? "Ficha excluída. O link do jogador foi encerrado; backups no GitHub continuam disponíveis."

@@ -12,6 +12,7 @@ export type CampaignBonds = {
   allies: AllyBond[];
   used: boolean;
   registered?: boolean;
+  relationsEnabled?: boolean;
   activeDie?: number | null;
   activeAlly?: string | null;
   dead?: boolean;

@@ -60,6 +60,7 @@ import { normalize } from "@/lib/catalog";
 import ElementFilter from "./element-filter";
 import { catalogElement, matchesElement } from "@/lib/catalog-elements";
 import { CatalogPicker } from "./library";
+import {masterApi} from "@/lib/master-client";
 import SheetRuleResolution from "./sheet-rule-resolution";
 import ConditionManager from "./condition-manager";
 import CursePicker from "./curse-picker";
@@ -388,7 +389,8 @@ export default function CharacterSheet({ id }: { id: string }) {
       const url = new URL(window.location.origin + `/agentes/${agent.id}`);
       url.searchParams.set("mode", "player");
       url.searchParams.set("agent", agent.id);
-      url.searchParams.set("share", credentials.playerToken);
+      const playerToken=game.role==="guest" ? (await masterApi<{token:string}>({action:"share",id:agent.id})).token : credentials.playerToken;
+      url.searchParams.set("share", playerToken);
       await navigator.clipboard.writeText(url.toString());
       game.setNotice(
         "Ficha publicada e link do jogador copiado. Alterações e rolagens serão sincronizadas.",

@@ -1,3 +1,4 @@
+import {audit, masterRole, entry, sheetAccess, reject} from "@/lib/server/master-access";
 import { z } from "zod";
 import { neonEnabled, serverRpc as rpc } from "@/lib/server/neon-rpc";
 import {
@@ -105,6 +106,16 @@ export async function POST(request: Request) {
       if ((error as { status?: number }).status !== 404) throw error;
       return rpc<CombatContext>("fenix_combat_context", credentials);
     });
+    const guestRoom=neonEnabled()?await entry("campaigns",context.encounter.campaign_id):null;
+    if(guestRoom && !guestRoom.relations)context.relationDice={};
+    if(context.role==="master"){
+      const role=masterRole(request);
+      if(!role)reject();
+      if(role==="guest"){
+        if(!guestRoom)reject();
+        await audit("Comando de combate · "+input.command.kind,"encounters",context.encounter.id,context.encounter.name);
+      }
+    } else if(neonEnabled() && input.agentId && await entry("agents",input.agentId) && await sheetAccess(input.agentId,input.token)!=="player") reject();
     if (
       context.encounter.id !== input.encounterId ||
       context.revision !== input.revision

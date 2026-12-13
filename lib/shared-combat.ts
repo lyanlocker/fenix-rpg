@@ -1,3 +1,4 @@
+import {accountKey} from "./master-client";
 import { readLocalRecord, validShareToken } from "./local-record";
 import type { Encounter, Roll } from "./model";
 import type { Agent } from "./rules";
@@ -56,7 +57,7 @@ export function combatMasterKey(
   if (typeof window === "undefined") return null;
   let keys: Record<string, string>;
   try {
-    keys = readLocalRecord(KEY, validShareToken);
+    keys = readLocalRecord(accountKey(KEY), validShareToken);
   } catch {
     if (create)
       throw Error(
@@ -69,7 +70,7 @@ export function combatMasterKey(
       crypto.getRandomValues(new Uint8Array(32)),
       (x) => x.toString(16).padStart(2, "0"),
     ).join("");
-    localStorage.setItem(KEY, JSON.stringify(keys));
+    localStorage.setItem(accountKey(KEY), JSON.stringify(keys));
   }
   return keys[campaignId] || null;
 }

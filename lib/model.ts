@@ -2,6 +2,8 @@ import type { Threat } from "./threats";
 import type { Agent, Item } from "./rules";
 import type { CombatLedger, CombatRule } from "./combat-actions";
 export type Campaign = {
+  relations?: boolean;
+  reputation?: boolean;
   id: string;
   owner_id?: string;
   name: string;

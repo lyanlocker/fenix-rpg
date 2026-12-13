@@ -71,6 +71,7 @@ type Controls = ReturnType<typeof useCampaignBonds> & { master: boolean };
 
 export function RelationsPanel({ data, busy, error, act, master }: Controls) {
   if (!data) return error ? <p className="hint">{error}</p> : null;
+  if (data.relationsEnabled === false) return null;
   if (data.registered === false)
     return (
       <p className="hint">

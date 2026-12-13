@@ -19,6 +19,8 @@ const { publishedThreatLibrary } = require(root + "/lib/threat-library");
       const ctx = await browser.newContext({
         viewport: { width, height: width === 390 ? 844 : 900 },
       });
+      const {sessionName,issueSession}=require(root+"/lib/server/master-access");
+      await ctx.setExtraHTTPHeaders({Cookie:sessionName+"="+issueSession("owner",new URL(base).origin)});
       const cid = crypto.randomUUID(),
         aid = newAgent("Agente de ensaio");
       aid.campaign_id = cid;
@@ -98,7 +100,7 @@ const { publishedThreatLibrary } = require(root + "/lib/threat-library");
         try {
           ({ name, body } = route.request().postDataJSON() || {});
         } catch {}
-        let payload = null;
+        let payload = route.request().url().endsWith("/api/mestres/acesso") ? {role:"owner"} : null;
         if (name === "fenix_act_master") {
           if (body.operation === "reputação") {
             assert.deepEqual(body.command.agents, [aid.id]);

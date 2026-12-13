@@ -17,6 +17,7 @@ import { useAct } from "./act-session";
 import CampaignReputationBoard from "./act-board";
 const ActMaster = dynamic(() => import("./act-master"));
 const CampaignCombat = dynamic(() => import("./campaign-combat"));
+import {useCampaignBonds, ReputationPanel} from "./campaign-bonds";
 import CampaignEditor from "./campaign-editor";
 import type { Campaign } from "@/lib/model";
 import {
@@ -373,7 +374,7 @@ export default function Campaigns() {
       {c ? (
         <div key={c.id}>
           <nav className="gm-workspace-nav" aria-label="Ferramentas do mestre">
-            {areas.map(([name, Icon]) => (
+            {areas.filter(([name])=>game.role!=="guest" || (name!=="Melancolia" && (name!=="Reputação" || c.reputation))).map(([name, Icon]) => (
               <button
                 key={name}
                 aria-pressed={area === name}
@@ -387,14 +388,15 @@ export default function Campaigns() {
           <section hidden={area !== "Combate"} className="gm-pane">
             <CampaignCombat campaignId={c.id} />
           </section>
-          <ActMaster
+          {game.role==="owner" && <ActMaster
             id={c.id}
             area={area === "Reputação" || area === "Melancolia" ? area : null}
-          />
+          />}
+          {game.role==="guest" && c.reputation && area==="Reputação" && <section className="panel"><h2>Reputação da mesa</h2><button disabled={!!busyId} onClick={()=>void syncBondRoster(c)}>Sincronizar elenco</button>{game.state.agents.filter(a=>a.campaign_id===c.id).map(a=><GuestReputation key={a.id} id={a.id} name={a.name} campaign={c.id}/>)}</section>}
           {area === "Elenco" && (
             <section className="panel gm-pane">
               <h2>Elenco</h2>
-              <details className="gm-disclosure">
+              {(game.role==="owner" || c.relations) && <details className="gm-disclosure">
                 <summary>Relações entre personagens</summary>
                 <div className="actions">
                   <button
@@ -410,7 +412,7 @@ export default function Campaigns() {
                     Encerrar relações da cena
                   </button>
                 </div>
-              </details>
+              </details>}
               {!game.state.agents.some((a) => a.campaign_id === c.id) && (
                 <p>
                   Vincule os personagens a esta campanha pelo editor de ficha.
@@ -579,4 +581,9 @@ export default function Campaigns() {
       )}
     </div>
   );
+}
+
+function GuestReputation({id,name,campaign}:{id:string;name:string;campaign:string}){
+ const bonds=useCampaignBonds(id,getShareCredentials(id)?.masterToken || null,campaign);
+ return <div><h3>{name}</h3><ReputationPanel {...bonds} master/></div>;
 }

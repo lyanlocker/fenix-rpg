@@ -74,6 +74,7 @@ export function ActSession({
           known = "";
           return false;
         }
+        if (value.version!==known && !value.members) {setBoard(null);known=value.version;}
         if (value.members) {
           known = value.version;
           setBoard({

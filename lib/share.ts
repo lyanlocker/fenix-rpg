@@ -1,3 +1,4 @@
+import {accountKey} from "./master-client";
 import { readLocalRecord, validShareToken } from "./local-record";
 import { agentPatch } from "./agent-patch";
 import type { Roll } from "./model";
@@ -91,7 +92,7 @@ function readCredentialMap(strict = false) {
     return {} as Record<string, ShareCredentials>;
   try {
     return readLocalRecord(
-      SHARE_STORAGE_KEY,
+      accountKey(SHARE_STORAGE_KEY),
       (value): value is ShareCredentials => {
         const entry = value as Partial<ShareCredentials> | null;
         return (
@@ -120,7 +121,7 @@ export function storeShareCredentials(
 ) {
   const values = readCredentialMap(true);
   values[agentId] = credentials;
-  localStorage.setItem(SHARE_STORAGE_KEY, JSON.stringify(values));
+  localStorage.setItem(accountKey(SHARE_STORAGE_KEY), JSON.stringify(values));
 }
 
 export async function publishSharedAgent(
@@ -284,5 +285,5 @@ export async function deleteSharedAgent(agentId: string, masterToken: string) {
 export function forgetShareCredentials(agentId: string) {
   const values = readCredentialMap(true);
   delete values[agentId];
-  localStorage.setItem(SHARE_STORAGE_KEY, JSON.stringify(values));
+  localStorage.setItem(accountKey(SHARE_STORAGE_KEY), JSON.stringify(values));
 }

@@ -98,7 +98,7 @@ export default function AgentList() {
           Pronto para a próxima história
         </span>
       </div>
-      {!game.access.isPlayer && <GithubThreatPanel archive />}
+      {game.role==="owner" && <GithubThreatPanel archive />}
       <div className="section-title agents-section-title">
         <div>
           <p className="eyebrow">SELECIONE UM DOSSIÊ</p>
@@ -119,7 +119,7 @@ export default function AgentList() {
           <Upload size={16} />
           {game.access.isPlayer ? "Importar minha ficha" : "Importar ficha"}
         </button>
-        {!game.access.isPlayer && <RestoreSheetBackups />}
+        {game.role==="owner" && <RestoreSheetBackups />}
         <input
           hidden
           ref={input}
@@ -243,13 +243,13 @@ export default function AgentList() {
                 </Link>
                 {!game.access.isPlayer && (
                   <div className="dossier-controls">
-                    <button
+                    {game.role==="owner" && <button
                       aria-label={`Salvar backup de ${a.name}`}
                       onClick={() => setBackingUp(a)}
                     >
                       <Archive size={16} />
                       Backup no GitHub
-                    </button>
+                    </button>}
                     <button
                       className="danger"
                       aria-label={`Excluir ficha de ${a.name}`}
