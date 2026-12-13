@@ -12,6 +12,7 @@ const PlayerCombat = dynamic(() => import("./player-combat"));
 import { ActSession, useAct } from "./act-session";
 import { getShareCredentials } from "@/lib/share";
 import Link from "next/link";
+import {masterApi, useAccountStorage, type WorkspaceRole} from "@/lib/master-client";
 import { usePathname } from "next/navigation";
 import {
   Flame,
@@ -33,6 +34,7 @@ import {
   type AccessMode,
 } from "@/lib/access";
 type GameContext = ReturnType<typeof useStore> & {
+  role: WorkspaceRole;
   sheetFear: { id: string; loss: number } | null;
   setSheetFear: (value: { id: string; loss: number } | null) => void;
   threatLibrary: ReturnType<typeof useThreatLibrary>;
@@ -48,12 +50,24 @@ export function useGame() {
 }
 export default function GameShell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  if (path === "/apresentacao") return children;
-  return <WorkspaceShell>{children}</WorkspaceShell>;
+  const [role,setRole]=useState<WorkspaceRole|null>(null);
+  useEffect(()=>{
+    if(path==="/entrar" || path==="/apresentacao")return;
+    let live=true;
+    if(new URLSearchParams(window.location.search).get("mode")==="player"){useAccountStorage("player");setRole("player");return;}
+    void masterApi<{role:"guest"|"owner"|null}>(undefined,"/api/mestres/acesso").then(r=>{
+      if(!live)return;
+      if(!r.role){window.location.replace("/entrar");return;}
+      useAccountStorage(r.role);setRole(r.role);
+    }).catch(()=>{if(live)window.location.replace("/entrar");});return ()=>{live=false;};
+  },[path]);
+  if(path==="/apresentacao" || path==="/entrar") return children;
+  if(!role)return <main className="panel">Verificando acesso…</main>;
+  return <WorkspaceShell key={role} role={role}>{children}</WorkspaceShell>;
 }
 
-function WorkspaceShell({ children }: { children: ReactNode }) {
-  const game = useStore(),
+function WorkspaceShell({ children, role }: { children: ReactNode; role:WorkspaceRole }) {
+  const game = useStore(role),
     path = usePathname(),
     [sheetFear, setSheetFear] = useState<{ id: string; loss: number } | null>(null),
     [access, setAccess] = useState<AccessMode>({
@@ -68,13 +82,18 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
   function accessHref(target: string) {
     return buildAccessHref(target, access);
   }
-  const threatLibrary = useThreatLibrary(access.ready && !access.isPlayer);
+  const threatLibrary = useThreatLibrary(access.ready && role === "owner");
   const allThreats = useMemo(
     () => mergeThreatCatalog(game.state.threats, threatLibrary.library.threats),
     [game.state.threats, threatLibrary.library.threats],
   );
+  useEffect(()=>{
+    if(role!=="owner" || !game.ready)return;
+    const threats=[...new Map([...game.state.threats,...threatLibrary.library.threats].map(t=>[t.id,t])).values()];
+    if(threats.length)void masterApi({action:"catalog",threats}).catch(()=>game.setNotice("Não foi possível atualizar as criaturas do convidado."));
+  },[role,game.ready,game.state.threats,threatLibrary.library]);
   const value: GameContext = {
-    ...game, sheetFear, setSheetFear,
+    ...game, role, sheetFear, setSheetFear,
     access,
     accessHref,
     threatLibrary,
@@ -115,7 +134,7 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
               <span>
                 FÊNIX<small>ARQUIVOS DO IMPOSSÍVEL</small>
               </span>
-              <b className="version-tag">3.1.0</b>
+              <b className="version-tag">3.3.0</b>
             </Link>
             <nav aria-label="Principal">
               {(access.isPlayer && access.agentId
@@ -162,12 +181,9 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
               )}
             </nav>
           </header>
-          <div className="mode">
-            <ShieldCheck size={12} />
-            {access.isPlayer
-              ? "Modo jogador · ficha compartilhada e sincronizada"
-              : "Sem cadastro · salvo neste navegador · exporte suas fichas para backup"}
-          </div>
+          {role==="player" ? <div className="mode"><ShieldCheck size={12}/>Modo jogador · ficha compartilhada e sincronizada</div> : <div className="mode master-mode"><ShieldCheck size={12}/><span>{role==="guest"?"Mestre convidado":"Mestre resoluto · Lyan"}</span>
+          {role==="owner" && <Link href="/mestres">Painel do mestre</Link>}
+          <button onClick={async()=>{await masterApi({action:"logout"},"/api/mestres/acesso");window.location.replace("/entrar");}}>Sair</button></div>}
           {game.notice && (
             <div role="alert" className="notice">
               {game.notice}
@@ -191,7 +207,7 @@ function WorkspaceShell({ children }: { children: ReactNode }) {
             )}
           <main id="content">{children}</main>
           <footer className="site-footer">
-            FÊNIX 3.1.0 · Toda história deixa uma marca.
+            FÊNIX 3.3.0 · Toda história deixa uma marca.
             <span>Fichas de Ordem Paranormal · Projeto independente</span>
           </footer>
         </ActSession>

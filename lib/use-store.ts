@@ -1,4 +1,6 @@
 "use client";
+import {masterApi, accountKey, type WorkspaceRole} from "./master-client";
+import {storeShareCredentials} from "./share";
 import { withoutAgent } from "./agent-removal";
 import { useCallback, useEffect, useState } from "react";
 import type { Threat } from "./threats";
@@ -20,12 +22,30 @@ import {rollDamageDice} from "./combat-dice";
 import { check, maximums, type Agent, type Resource } from "./rules";
 import { getShareCredentials, rollSharedAgent, saveSharedAgent } from "./share";
 const KEY = "fenix.workspace.v1";
-export function useStore() {
+export function useStore(role:WorkspaceRole="owner") {
   const [state, setState] = useState<State>(emptyState),
     [ready, setReady] = useState(false),
     [storageBlocked, setStorageBlocked] = useState(false),
     [notice, setNotice] = useState("");
   useEffect(() => {
+    if(role==="player"){setState(emptyState);setReady(true);return;}
+    if(role==="guest"){
+      let live=true;
+      void masterApi<{rows:{kind:keyof State|"catalog";data:unknown}[];rooms:{campaign_id:string;token:string}[];links:{agent_id:string;token:string}[]}>().then(payload=>{
+        if(!live)return;
+        const next:State={agents:[],campaigns:[],encounters:[],brews:[],rolls:[],threats:[]};
+        const catalog:Threat[]=[];
+        for(const row of payload.rows){
+          if(row.kind==="catalog")catalog.push(row.data as Threat);
+          else if(Object.hasOwn(next,row.kind))(next[row.kind] as unknown[]).push(row.data);
+        }
+        next.threats=[...new Map([...catalog,...next.threats].map(t=>[t.id,t])).values()];
+        localStorage.setItem(accountKey("fenix.combat-keys.v1"),JSON.stringify(Object.fromEntries(payload.rooms.map(r=>[r.campaign_id,r.token]))));
+        for(const key of payload.links)storeShareCredentials(key.agent_id,{masterToken:key.token,playerToken:"0".repeat(64)});
+        setState(next);setReady(true);
+      }).catch(()=>{if(live)setNotice("Não foi possível carregar os dados do convidado. Recarregue a página.");});
+      return ()=>{live=false;};
+    }
     try {
       const raw = JSON.parse(localStorage.getItem(KEY) || "null");
       setState(
@@ -40,7 +60,7 @@ export function useStore() {
     setReady(true);
   }, []);
   useEffect(() => {
-    if (!ready || storageBlocked) return;
+    if (role!=="owner" || !ready || storageBlocked) return;
     try {
       localStorage.setItem(KEY, JSON.stringify({ version: 1, state }));
     } catch {
@@ -72,6 +92,10 @@ export function useStore() {
     kind: "agents" | "campaigns" | "encounters" | "brews" | "threats",
     value: Agent | Campaign | Encounter | Brew | Threat,
   ) {
+    if(role==="guest"){
+      const {room}=await masterApi<{room?:string}>({action:"save",kind,id:value.id,data:value});
+      if(room){const key=accountKey("fenix.combat-keys.v1");const keys=JSON.parse(localStorage.getItem(key)||"{}");localStorage.setItem(key,JSON.stringify({...keys,[value.id]:room}));}
+    }
     setState((s) => ({
       ...s,
       [kind]: [value, ...s[kind].filter((x) => x.id !== value.id)],
@@ -81,9 +105,11 @@ export function useStore() {
     kind: "agents" | "campaigns" | "encounters" | "brews" | "threats",
     id: string,
   ) {
+    if(role==="guest")await masterApi({action:"remove",kind,id});
     setState((s) => ({ ...s, [kind]: s[kind].filter((x) => x.id !== id) }));
   }
-  function removeAgent(id: string) {
+  async function removeAgent(id: string) {
+    if(role==="guest")await masterApi({action:"remove",kind:"agents",id});
     setState((current) => withoutAgent(current, id));
   }
   async function roll(
@@ -117,6 +143,7 @@ export function useStore() {
             secret,
             created_at: new Date().toISOString(),
           };
+    if(role==="guest")await masterApi({action:"save",kind:"rolls",id:value.id,data:value});
     setState((s) => ({ ...s, rolls: [value, ...s.rolls].slice(0, 100) }));
     return value;
   }
@@ -178,6 +205,7 @@ export function useStore() {
       },
     };
     const saved = await syncSharedAgent(updated, a, explicitShareToken);
+    if(role==="guest") await masterApi({action:"save",kind:"agents",id:a.id,data:saved});
     setState((s) => ({
       ...s,
       agents: s.agents.map((current) =>

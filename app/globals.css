@@ -2310,3 +2310,9 @@ summary {
 .reputation-controls input { width:72px; }
 .reputation-controls button { padding:.3rem .5rem;font-size:.77rem; }
 .gift-reactions { margin:.8rem 0; }
+
+.login-wrap { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; }
+.login-wrap .panel { width: min(100%, 28rem); }
+.login-wrap form { display: grid; gap: 1rem; }
+
+.mode.master-mode{display:flex;align-items:center;justify-content:center;gap:.6rem;flex-wrap:wrap}.master-mode a,.master-mode button{color:inherit;text-decoration:underline}.master-mode button{min-height:0;border:0;padding:0;background:none;font:inherit}

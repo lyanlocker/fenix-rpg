@@ -21,6 +21,10 @@ export function threatArtwork(
   id?: string,
   overrides: Record<string, ThreatArtwork> = custom.art,
 ): ThreatArtwork | undefined {
+  if (id && /^mesa-[0-9a-f]{64}$/.test(id)){
+    const src="/api/mestres/arte?id="+id.slice(5);
+    return {src,thumbnail:src,width:1024,height:1024,thumbnailWidth:320,thumbnailHeight:320,bookId:"custom",page:0,pdfPage:0};
+  }
   if (id && Object.hasOwn(overrides, id)) return overrides[id];
   return id && Object.hasOwn(artwork, id) ? artwork[id] : undefined;
 }

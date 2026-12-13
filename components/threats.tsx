@@ -4,6 +4,7 @@ import { Plus, Search, Skull, Upload, Download } from "lucide-react";
 import { useGame } from "./game-shell";
 import { Modal, download } from "./ui";
 import CreatureSheetActions from "./creature-sheet-actions";
+import {masterApi} from "@/lib/master-client";
 import { GithubThreatPanel } from "./github-threat-panel";
 import { ThreatImageEditor, ThreatImagePicker } from "./threat-image-editor";
 import { bookNames } from "@/lib/books";
@@ -162,18 +163,19 @@ function ThreatEditor({
       }}
       wide
     >
-      {!sync.connected && <GithubThreatPanel />}
+      {game.role==="owner" && !sync.connected && <GithubThreatPanel />}
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (processing || sync.busy || !sync.connected) return;
+          if (processing || sync.busy || (game.role==="owner" && !sync.connected)) return;
           try {
             const [checked] = parseThreatImport({ version: 1, threats: [t] });
-            await sync.publish({
+            if(game.role==="owner")await sync.publish({
               action: "save",
               threats: [checked],
               ...(image ? { image } : {}),
             });
+            if(game.role==="guest" && image)checked.artId=(await masterApi<{artId:string}>({image},"/api/mestres/arte")).artId;
             await game.save("threats", checked);
             onClose();
           } catch (e) {
@@ -181,7 +183,7 @@ function ThreatEditor({
           }
         }}
       >
-        <ThreatImagePicker
+        {<ThreatImagePicker
           value={image}
           original={
             threatArtwork(threatArtId(t, sync.library.art), sync.library.art)
@@ -189,7 +191,7 @@ function ThreatEditor({
           }
           onChange={setImage}
           onBusy={setProcessing}
-        />
+        />}
         <label>
           Nome
           <input
@@ -339,9 +341,9 @@ function ThreatEditor({
         <footer className="modal-footer">
           <button
             className="primary"
-            disabled={!sync.connected || sync.busy || processing}
+            disabled={(game.role==="owner" && !sync.connected) || sync.busy || processing}
           >
-            {sync.busy ? "Enviando…" : "Salvar ameaça no GitHub"}
+            {sync.busy ? "Enviando…" : game.role==="guest" ? "Salvar criatura na mesa" : "Salvar ameaça no GitHub"}
           </button>
         </footer>
       </form>
@@ -397,7 +399,7 @@ export function ThreatContent({
     let saved = 0;
     setImporting(true);
     try {
-      if (!sync.connected)
+      if (game.role==="owner" && !sync.connected)
         throw Error("Conecte seu GitHub antes de importar criaturas.");
       if (file.size > 20000000) throw Error("O catálogo deve ter até 20 MB.");
       const items = parseThreatImport(JSON.parse(await file.text())).map(
@@ -410,11 +412,11 @@ export function ThreatContent({
       );
       for (let index = 0; index < items.length; index += 20) {
         const batch = items.slice(index, index + 20);
-        await sync.publish({ action: "save", threats: batch });
+        if(game.role==="owner")await sync.publish({ action: "save", threats: batch });
         for (const t of batch) await game.save("threats", t);
         saved += batch.length;
       }
-      game.setNotice(`${saved} ameaças enviadas ao GitHub.`);
+      game.setNotice(game.role==="guest" ? `${saved} ameaças salvas na mesa.` : `${saved} ameaças enviadas ao GitHub.`);
     } catch (e) {
       game.setNotice(
         `${saved ? `${saved} ameaças já foram salvas. ` : ""}${(e as Error).message}`,
@@ -429,7 +431,7 @@ export function ThreatContent({
     return <p>O catálogo de ameaças está disponível para o mestre.</p>;
   return (
     <>
-      {!onChoose && <GithubThreatPanel />}
+      {!onChoose && game.role==="owner" && <GithubThreatPanel />}
       {!onChoose && (
         <div className="threat-actions">
           <button className="primary" onClick={() => setEditing("new")}>
@@ -437,7 +439,7 @@ export function ThreatContent({
             Nova ameaça
           </button>
           <button
-            disabled={importing || sync.busy || !sync.connected}
+            disabled={importing || sync.busy || (game.role==="owner" && !sync.connected)}
             onClick={() => upload.current?.click()}
           >
             <Upload size={16} />
@@ -602,13 +604,13 @@ export function ThreatContent({
                 </button>
               )}
               {!onChoose && (
-                <button onClick={() => setImageEditing(t)}>
+                <button hidden={game.role!=="owner"} onClick={() => setImageEditing(t)}>
                   {artFor(t) ? "Trocar imagem" : "Adicionar imagem"}
                 </button>
               )}
               {!onChoose && t.bookId === "custom" && (
                 <>
-                  <button onClick={() => setEditing(t)}>Editar</button>
+                  <button onClick={() => setEditing(game.role==="guest" && sync.library.threats.some(x=>x.id===t.id) ? {...t,id:crypto.randomUUID(),artId:artFor(t)} : t)}>{game.role==="guest" && sync.library.threats.some(x=>x.id===t.id)?"Criar cópia":"Editar"}</button>
                   {!sync.library.threats.some((x) => x.id === t.id) && (
                     <button onClick={() => void game.remove("threats", t.id)}>
                       Remover local

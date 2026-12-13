@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { Campaign } from "@/lib/model";
+import {useGame} from "./game-shell";
 import { Modal } from "./ui";
 export default function CampaignEditor({
   campaign,
@@ -11,6 +12,7 @@ export default function CampaignEditor({
   onSave: (c: Campaign) => Promise<void>;
   onClose: () => void;
 }) {
+  const game=useGame();
   const [c, setC] = useState(campaign),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -72,6 +74,10 @@ export default function CampaignEditor({
             </select>
           </label>
         </div>
+        {game.role==="guest" && <fieldset><legend>Sistemas da mesa</legend>
+          <label className="check"><input type="checkbox" checked={c.relations===true} onChange={e=>setC({...c,relations:e.target.checked})}/>Relações entre personagens</label>
+          <label className="check"><input type="checkbox" checked={c.reputation===true} onChange={e=>setC({...c,reputation:e.target.checked})}/>Reputação</label>
+        </fieldset>}
         <label>
           Notas compartilhadas
           <textarea
