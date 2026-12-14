@@ -97,12 +97,13 @@ export function weaponRollSuggestion(a: Agent, item: Item) {
     ) ||
       (item.id === "unarmed" && martial));
   const skill = item.attackSkill || (melee ? "Luta" : "Pontaria");
-  const attr =
+  const baseAttr =
     skill !== "Luta" && skill !== "Pontaria" && skillAttributes[skill]
       ? combatSkillAttribute(a, skill)
       : skill === "Pontaria" || (agile && attributes.AGI > attributes.FOR)
         ? "AGI"
         : "FOR";
+  const attr = combatSkillAttribute(a, skill, baseAttr);
   const bonus = skillBonus(a, skill).total + weaponAttackBonus(item);
   let damage = weaponDamage(item);
   if ((item.catalogId || item.id) === electricInstrument) damage += "+" + attributes.PRE;

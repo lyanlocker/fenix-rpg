@@ -33,6 +33,13 @@ import {
   accessoryDefenseBonus,
   skillAttributes,
 } from "@/lib/rules";
+import {
+  activeConditions,
+  conditionDicePenalty,
+  unableToAct,
+} from "@/lib/conditions";
+import { attributeForAttack } from "@/lib/power-effects";
+import { adjustedAttackPool } from "@/lib/combat-dice";
 import { fearLoss } from "@/lib/fear";
 import { weaponRollSuggestion, type AttackMode } from "@/lib/combat-dice";
 import type { Agent } from "@/lib/rules";
@@ -72,7 +79,7 @@ export function arenaEncounter(c: ArenaView): Encounter {
       pv: p.pv || 0,
       maxPv: p.maxPv || 1,
       hidden: false,
-      conditions: "",
+      conditions: p.conditions || "",
       face: p.face || "main",
     })),
     combat: {
@@ -257,7 +264,13 @@ export default function CombatArena({
     p = e.participants.find((p) => p.id === mine?.id),
     budget = p ? budgetFor(e, p, agent) : null,
     myTurn = !!mine && combat.active && mine.id === combat.currentParticipantId,
-    canAct = myTurn && !!agent && agent.resources.pv > 0 && !busy;
+    conditions = activeConditions(agent?.conditions, mine?.conditions),
+    canAct =
+      !unableToAct(conditions) &&
+      myTurn &&
+      !!agent &&
+      agent.resources.pv > 0 &&
+      !busy;
   const currentPortrait =
     combat.active &&
     combat.currentParticipantId &&
@@ -320,6 +333,51 @@ export default function CombatArena({
     } catch {}
   }
   const contributions = agent && p ? powerContributions(agent, e, p) : [];
+  let conditionPreview = "";
+  if (agent && selected && attackDice) {
+    const weapon = selected.effect === "attack" ? selected.item : undefined;
+    const attack = weapon
+      ? weaponType(weapon) === "Corpo a corpo"
+        ? "melee"
+        : "ranged"
+      : undefined;
+    const skill = weapon
+      ? weapon.attackSkill || (attack === "melee" ? "Luta" : "Pontaria")
+      : selected.effect === "investigate"
+        ? "Investigação"
+        : customSkill;
+    if (skill) {
+      const attr = weapon
+        ? attributeForAttack(
+            agent,
+            weapon,
+            contributions.filter((m) => !m.enemyId || m.enemyId === targets[0]),
+          )
+        : combatSkillAttribute(agent, skill);
+      const penalty = conditionDicePenalty(conditions, {
+        attribute: attr,
+        skill,
+        attack,
+      });
+      if (penalty)
+        try {
+          const pool = adjustedAttackPool(
+            attackDice,
+            attackMode,
+            -penalty,
+            fearLoss(combat.effects, mine?.id),
+          );
+          conditionPreview =
+            "Condições: −" +
+            penalty +
+            "d20 · " +
+            pool.expression +
+            " (" +
+            (pool.mode === "highest" ? "maior" : "menor") +
+            ") antes de bônus de poderes.";
+        } catch {}
+    }
+  }
   const weapons = options.filter(
     (o) => o.effect === "attack" && o.action === "standard",
   );
@@ -388,7 +446,12 @@ export default function CombatArena({
           )
         : 0,
     cost = Math.max(baseCost > 0 ? 1 : 0, baseCost + ritualDiscount),
-    costTotal = name === "estrategista" ? cost * targets.length : cost,
+    costTotal =
+      (name === "estrategista" ? cost * targets.length : cost) +
+      (conditions.includes("Alquebrado") &&
+      (selected?.item?.kind === "Poder" || selected?.item?.kind === "Ritual")
+        ? 1
+        : 0),
     targetList = selected?.target === "self" && mine ? [mine.id] : targets;
   const upkeep = (combat.effects || []).filter(
     (x) =>
@@ -691,7 +754,7 @@ export default function CombatArena({
                       Sustentar · 1 {agent?.determination ? "PD" : "PE"}
                     </button>
                     <button
-                      disabled={!canAct}
+                      disabled={!myTurn || busy}
                       onClick={() =>
                         onCommand({ kind: "stopEffect", eventId: x.id })
                       }
@@ -725,10 +788,23 @@ export default function CombatArena({
                 </small>
               </details>
             )}
-            {fearLoss(combat.effects, mine?.id) > 0 && <div className="fear-sheet-status">
-              <img src="/art/simbolo-medo.webp" alt="" /><strong>Dado do Medo · −{fearLoss(combat.effects, mine?.id)} em todos os testes de atributo</strong></div>}
+            {conditions.length > 0 && (
+              <p aria-label="Condições ativas">
+                <strong>Condições</strong> · {conditions.join(", ")}
+              </p>
+            )}
+            {fearLoss(combat.effects, mine?.id) > 0 && (
+              <div className="fear-sheet-status">
+                <img src="/art/simbolo-medo.webp" alt="" />
+                <strong>
+                  Dado do Medo · −{fearLoss(combat.effects, mine?.id)} em todos
+                  os testes de atributo
+                </strong>
+              </div>
+            )}
             {(combat.effects || []).some(
-              (x) => !x.fear && (x.targetId === mine?.id || x.sourceId === mine?.id),
+              (x) =>
+                !x.fear && (x.targetId === mine?.id || x.sourceId === mine?.id),
             ) && (
               <div
                 className="hint arena-active-effects"
@@ -738,7 +814,8 @@ export default function CombatArena({
                 {(combat.effects || [])
                   .filter(
                     (x) =>
-                      !x.fear && (x.targetId === mine?.id || x.sourceId === mine?.id) &&
+                      !x.fear &&
+                      (x.targetId === mine?.id || x.sourceId === mine?.id) &&
                       powerEffectActive(x, e),
                   )
                   .map((x) => (
@@ -886,23 +963,28 @@ export default function CombatArena({
                 </div>
               )}
               {category === "standard" && weapons.length > 0 && (
-                <div className="weapon-picker">
-                  <label>
-                    Atacar com arma
-                    <select
-                      value={
-                        weapons.some((w) => w.id === optionId) ? optionId : ""
-                      }
-                      onChange={(ev) => choose(ev.target.value)}
-                    >
-                      <option value="">Escolher ataque</option>
-                      {weapons.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name} · {w.item?.damage || "dano da ficha"}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                <div className="weapon-picker" aria-label="Ataques com armas">
+                  <strong>Atacar com arma</strong>
+                  <div className="arena-option-grid">
+                    {weapons.map((w) => (
+                      <button
+                        type="button"
+                        key={w.id}
+                        aria-pressed={optionId === w.id}
+                        className={optionId === w.id ? "selected" : ""}
+                        onClick={() => choose(w.id)}
+                      >
+                        <strong>{w.name}</strong>
+                        <small>
+                          {w.item?.attackSkill ||
+                            (w.item && weaponType(w.item) === "Corpo a corpo"
+                              ? "Luta"
+                              : "Pontaria")}{" "}
+                          · {w.item?.damage || "Dano da ficha"}
+                        </small>
+                      </button>
+                    ))}
+                  </div>
                   {weapons.every((w) => w.id === "unarmed") && (
                     <small>
                       Sem arma cadastrada. Adicione uma em Armas na ficha ou use
@@ -1197,8 +1279,9 @@ export default function CombatArena({
                               effectiveAttributes(agent)[
                                 combatSkillAttribute(agent, skill)
                               ];
+                            const bonus = skillBonus(agent, skill).total;
                             setAttackDice(
-                              `${count || 2}d20+${skillBonus(agent, skill).total}`,
+                              `${count || 2}d20${bonus >= 0 ? "+" : ""}${bonus}`,
                             );
                             setAttackMode(count ? "highest" : "lowest");
                           }
@@ -1215,6 +1298,9 @@ export default function CombatArena({
                     (selected.effect === "custom" && !!customSkill) ||
                     selected.effect === "investigate") && (
                     <div className="arena-dice-inputs">
+                      {conditionPreview && (
+                        <p role="status">{conditionPreview}</p>
+                      )}
                       <label>
                         Dados do{" "}
                         {selected.effect === "attack" ? "ataque" : "teste"}
@@ -1239,8 +1325,9 @@ export default function CombatArena({
                         </select>
                       </label>
                       <p className="hint">
-                        Informe os dados base. O Dado do Medo é descontado automaticamente. Os bônus de habilidades são
-                        somados automaticamente e o dano é uma etapa separada.
+                        Informe os dados base. O Dado do Medo é descontado
+                        automaticamente. Os bônus de habilidades são somados
+                        automaticamente e o dano é uma etapa separada.
                       </p>
                     </div>
                   )}
@@ -1281,6 +1368,19 @@ export default function CombatArena({
                           : !powerSelection.choice)) ||
                       !budget ||
                       !effectiveAction ||
+                      (selected.effect === "move" &&
+                        conditions.some((c) =>
+                          [
+                            "Imóvel",
+                            "Agarrado",
+                            "Paralisado",
+                            "Petrificado",
+                          ].includes(c),
+                        )) ||
+                      (conditions.includes("Enjoado") &&
+                        effectiveAction !== "free" &&
+                        (effectiveAction === "full" ||
+                          budget.spentNonFreeAction)) ||
                       !actionAvailable(
                         budget,
                         effectiveAction,
@@ -1403,7 +1503,10 @@ export default function CombatArena({
               <button
                 className="arena-end"
                 disabled={
-                  !canAct || upkeep.length > 0 || pendingDamage.length > 0
+                  !myTurn ||
+                  busy ||
+                  upkeep.length > 0 ||
+                  pendingDamage.length > 0
                 }
                 onClick={() => onCommand({ kind: "end" })}
               >

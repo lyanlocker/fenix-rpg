@@ -16,6 +16,12 @@ import {
   type BonusRoll,
 } from "../power-effects";
 import { failsCreatureTest } from "../creature-actions";
+import {
+  activeConditions,
+  conditionDicePenalty,
+  helpless,
+  unableToAct,
+} from "../conditions";
 import { fearLoss } from "../fear";
 import { adjustedAttackPool } from "../combat-dice";
 import { ALTERNATE_FACE_ENABLED } from "../features";
@@ -122,6 +128,7 @@ export function executeCombatCommand(
   const fear = fearLoss(ledger.effects, p.id);
   const face = faceOf(p),
     changed = new Map<string, { p: Participant; a: Agent }>();
+  const conditions = activeConditions(face?.conditions, p.conditions);
   function saveFace(p: Participant, a: Agent) {
     if (!p.agentId) return;
     const original = sheets[p.agentId];
@@ -212,7 +219,8 @@ export function executeCombatCommand(
       adjustedAttackPool(
         `${count || 2}d20+0`,
         count ? "highest" : "lowest",
-        fixedBonus(contributions, "testDice", a, undefined, skill),
+        fixedBonus(contributions, "testDice", a, undefined, skill) -
+          conditionDicePenalty(conditions, { attribute: attr, skill }),
       ),
     );
     const base = safeDice(() =>
@@ -293,14 +301,28 @@ export function executeCombatCommand(
   ) {
     if (context.role !== "master")
       fail("Somente o mestre pode controlar criaturas e resistências.");
-    const testRoll = () =>
-      safeDice(() =>
-        rollAttackDice(
+    const testRoll = (
+      skill = command.skill,
+      attack?: "melee" | "ranged" | "other",
+    ) =>
+      safeDice(() => {
+        const attr =
+          skill &&
+          (face
+            ? combatSkillAttribute(face, skill)
+            : skillAttributes[skill] || skill);
+        const pool = adjustedAttackPool(
           command.attackDice || "",
           command.attackMode || "highest",
-          roll,
-        ),
-      );
+          -conditionDicePenalty(conditions, {
+            skill,
+            attribute: attr || undefined,
+            attack,
+          }),
+          fear,
+        );
+        return rollAttackDice(pool.expression, pool.mode, roll);
+      });
     if (command.kind !== "ritualSave") {
       if (p.agentId) fail("Escolha uma criatura.");
       const ids = [...new Set(command.targetIds || [])];
@@ -341,7 +363,7 @@ export function executeCombatCommand(
       } else {
         const result = command.damageDice
           ? safeDice(() => rollDamageDice(command.damageDice!, roll))
-          : testRoll();
+          : testRoll(command.skill || command.note, command.testAttack);
         addRoll(event.label, result);
         event.text =
           p.name +
@@ -369,10 +391,14 @@ export function executeCombatCommand(
         request.tested.includes(p.id)
       )
         fail("Alvo indisponível para este teste.");
-      const automaticFailure = !p.agentId && failsCreatureTest(p.threatId, rule.save);
-      const result = automaticFailure ? null : face && fear
-        ? test(face, rule.save, skillAttributes[rule.save])
-        : addRoll(rule.save, testRoll());
+      const automaticFailure =
+        (rule.save === "Reflexos" && helpless(conditions)) ||
+        (!p.agentId && failsCreatureTest(p.threatId, rule.save));
+      const result = automaticFailure
+        ? null
+        : face && fear
+          ? test(face, rule.save, skillAttributes[rule.save])
+          : addRoll(rule.save, testRoll(rule.save));
       const pass = result !== null && result.total >= request.dc;
       event.resistanceOf = source.id;
       event.label = source.label;
@@ -383,7 +409,7 @@ export function executeCombatCommand(
         " · " +
         rule.save +
         " " +
-        (result ? result.total : "(falha automática por Corpo Tentacular)") +
+        (result ? result.total : "(falha automática)") +
         " contra DT " +
         request.dc +
         (pass ? ": sucesso." : ": falha.");
@@ -394,22 +420,23 @@ export function executeCombatCommand(
           : " Preso na Dama de Ossos. Não vê o exterior.";
       } else if (pass && rule.success === "anula")
         event.text += " Efeito anulado.";
-      const conditions = pass ? rule.onPass : rule.onFail;
-      if (conditions?.length) {
-        p.conditions = [
-          ...new Set([
-            ...p.conditions
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean),
-            ...conditions,
-          ]),
-        ].join(", ");
+      const applied = pass ? rule.onPass : rule.onFail;
+      if (applied?.length) {
+        if (!face)
+          p.conditions = [
+            ...new Set([
+              ...p.conditions
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean),
+              ...applied,
+            ]),
+          ].join(", ");
         if (face) {
-          face.conditions = [...new Set([...face.conditions, ...conditions])];
+          face.conditions = [...new Set([...face.conditions, ...applied])];
           saveFace(p, face);
         }
-        event.text += " Condições: " + conditions.join(", ") + ".";
+        event.text += " Condições: " + applied.join(", ") + ".";
       }
       if (rule.damage && !(pass && rule.success === "anula")) {
         let damage = 0;
@@ -459,11 +486,8 @@ export function executeCombatCommand(
     if (
       !e.active ||
       face.resources.pv <= 0 ||
-      [...face.conditions, ...p.conditions.split(",")].some((c) =>
-        /^(morto|inconsciente|paralisado|atordoado)$/.test(
-          normalizeCombatName(c),
-        ),
-      )
+      unableToAct(conditions) ||
+      conditions.includes("Paralisado")
     )
       fail("A reação não está disponível.");
     const gift = giftDefinition(reactionItem)!;
@@ -516,12 +540,10 @@ export function executeCombatCommand(
     if (!face)
       fail("Use os controles de ameaça do mestre para este participante.");
     if (
-      face.resources.pv <= 0 ||
-      [...face.conditions, ...p.conditions.split(",")].some((c) =>
-        /^(morto|inconsciente|paralisado|atordoado)$/.test(
-          normalizeCombatName(c),
-        ),
-      )
+      !["end", "stopEffect", "damage"].includes(command.kind) &&
+      (face.resources.pv <= 0 ||
+        unableToAct(conditions) ||
+        conditions.includes("Paralisado"))
     )
       fail(
         "Este personagem não pode agir nesta condição. O mestre pode ajustar a ficha.",
@@ -597,6 +619,22 @@ export function executeCombatCommand(
         melee = false,
         moving = false,
       ) {
+        if (
+          moving &&
+          conditions.some((c) =>
+            ["Imóvel", "Agarrado", "Paralisado", "Petrificado"].includes(c),
+          )
+        )
+          fail("Esta condição impede o deslocamento.");
+        if (
+          cost !== "free" &&
+          conditions.includes("Enjoado") &&
+          (cost === "full" || budget.spentNonFreeAction)
+        )
+          fail(
+            "Enjoado permite apenas uma ação padrão ou de movimento por rodada.",
+          );
+        if (cost !== "free") budget.spentNonFreeAction = true;
         if (!actionAvailable(budget, cost, ritual, attack, melee, moving))
           fail("Esta ação já foi gasta neste turno.");
         const standard = () => {
@@ -1064,11 +1102,17 @@ export function executeCombatCommand(
             !!option.item && weaponType(option.item) === "Corpo a corpo",
             option.effect === "move",
           );
+          const surcharge =
+            conditions.includes("Alquebrado") &&
+            (ritual || option.item?.kind === "Poder")
+              ? 1
+              : 0;
           pay(
-            cost,
+            cost + surcharge,
             ritual
-              ? Math.max(option.pe > 0 ? 1 : 0, option.pe + ritualDiscount)
-              : option.pe,
+              ? Math.max(option.pe > 0 ? 1 : 0, option.pe + ritualDiscount) +
+                  surcharge
+              : option.pe + surcharge,
             !!ritual,
           );
           event.label = option.name;
@@ -1120,7 +1164,7 @@ export function executeCombatCommand(
                 dc,
                 tested: [],
               };
-            event.text += ` DT do ritual: ${dc}. Custo: ${cost} ${face.determination ? "PD" : "PE"}${ritualDiscount ? ` (ajuste de ${ritualDiscount})` : ""}.`;
+            event.text += ` DT do ritual: ${dc}. Custo: ${cost + surcharge} ${face.determination ? "PD" : "PE"}${ritualDiscount ? ` (ajuste de ${ritualDiscount})` : ""}.`;
           }
           if (
             ritual &&
@@ -1412,7 +1456,12 @@ export function executeCombatCommand(
               effectiveAttributes(face)[baseAttr] +
               attributeBonus +
               fixedBonus(attackContributions, "attackDice", face, item) +
-              fixedBonus(attackContributions, "testDice", face, item, skill);
+              fixedBonus(attackContributions, "testDice", face, item, skill) -
+              conditionDicePenalty(conditions, {
+                skill,
+                attribute: attr,
+                attack: melee ? "melee" : "ranged",
+              });
             const attackPool = safeDice(() =>
               adjustedAttackPool(
                 command.attackDice || suggestion.attack,
@@ -1546,7 +1595,11 @@ export function executeCombatCommand(
                       face,
                       undefined,
                       "Investigação",
-                    ),
+                    ) -
+                    conditionDicePenalty(conditions, {
+                      skill: "Investigação",
+                      attribute: "INT",
+                    }),
                   fear,
                 ),
               );
@@ -1609,7 +1662,7 @@ export function executeCombatCommand(
               t.conditions = [
                 ...new Set([
                   ...t.conditions.split(",").map((c) => c.trim()),
-                  ...tf.conditions,
+
                 ]),
               ]
                 .filter(
@@ -1738,7 +1791,11 @@ export function executeCombatCommand(
                       face,
                       undefined,
                       skill,
-                    ),
+                    ) -
+                    conditionDicePenalty(conditions, {
+                      skill,
+                      attribute: attr,
+                    }),
                   fear,
                 ),
               );

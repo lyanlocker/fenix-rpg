@@ -49,7 +49,12 @@ import {
   clearSharedCombat,
   submitCombatAction,
 } from "@/lib/shared-combat";
-import { conditionDefinitions } from "@/lib/conditions";
+import { combatSkillAttribute } from "@/lib/combat-metadata";
+import {
+  activeConditions,
+  conditionDicePenalty,
+  conditionDefinitions,
+} from "@/lib/conditions";
 import type { Agent } from "@/lib/rules";
 import type { Encounter, Participant } from "@/lib/model";
 import { startVisiblePolling } from "@/lib/polling";
@@ -350,16 +355,30 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
         const { agent } = await freshAgent(p.agentId);
         const actual = participantFromAgent(agent);
         test = {
-          attribute: Math.max(
-            0,
-            actual.initiativeAttribute! -
-              (encounter.started
-                ? fearLoss(encounter.combat?.effects, p.id)
-                : 0),
-          ),
+          attribute:
+            Math.max(
+              0,
+              actual.initiativeAttribute! -
+                (encounter.started
+                  ? fearLoss(encounter.combat?.effects, p.id)
+                  : 0),
+            ) -
+            conditionDicePenalty(
+              activeConditions(agent.conditions, p.conditions),
+              {
+                skill: "Iniciativa",
+                attribute: combatSkillAttribute(agent, "Iniciativa"),
+              },
+            ),
           bonus: actual.initiativeBonus!,
         };
-      } else test = parseThreatTest(p.initiativeTest || "1d20");
+      } else {
+        test = parseThreatTest(p.initiativeTest || "1d20");
+        test.attribute -= conditionDicePenalty(
+          activeConditions([], p.conditions),
+          { skill: "Iniciativa", attribute: "AGI" },
+        );
+      }
       const roll = await game.roll(
         null,
         `Iniciativa · ${p.name}`,
@@ -790,6 +809,9 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                     const t = threats.find((t) => t.id === p.threatId);
                     const sheet = agents.find((a) => a.id === p.agentId);
                     const artId = t ? threatArtId(t, artOverrides) : p.threatId;
+                    const sheetConditions = sheet
+                      ? combatFace(sheet, p).conditions
+                      : [];
                     const conditions = p.conditions
                       .split(",")
                       .map((s) => s.trim())
@@ -987,6 +1009,17 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                                 ))}
                             </select>
                           </label>
+                          {sheetConditions
+                            .filter((c) => !conditions.includes(c))
+                            .map((c) => (
+                              <span
+                                className="condition-chip"
+                                title="Condição da ficha"
+                                key={c}
+                              >
+                                {c} · ficha
+                              </span>
+                            ))}
                           {conditions.map((c) => (
                             <button
                               className="condition-chip"
@@ -1010,10 +1043,14 @@ export default function CampaignCombat({ campaignId }: { campaignId: string }) {
                             </button>
                           ))}
                         </div>
-                        {conditions.length > 0 && (
+                        {(conditions.length > 0 ||
+                          sheetConditions.length > 0) && (
                           <details className="combat-condition-details">
                             <summary>Efeitos das condições</summary>
-                            {conditions.map((c) => (
+                            {activeConditions(
+                              sheetConditions,
+                              p.conditions,
+                            ).map((c) => (
                               <p key={c}>
                                 <b>{c}:</b>{" "}
                                 {conditionDefinitions.find((x) => x.name === c)

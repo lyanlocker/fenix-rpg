@@ -144,9 +144,9 @@ export default function PlayerCombat({
   const loss = fearLoss(exposures, mine?.id);
   const { setSheetFear } = game;
   useEffect(() => {
-    setSheetFear({ id: agent.id, loss });
+    setSheetFear({ id: agent.id, loss, conditions: mine?.conditions });
     return () => setSheetFear(null);
-  }, [agent.id, loss, setSheetFear]);
+  }, [agent.id, loss, mine?.conditions, setSheetFear]);
   async function run(command?: CombatCommand) {
     if (!combat || lock.current) return;
     lock.current = true;

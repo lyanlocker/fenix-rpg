@@ -41,6 +41,7 @@ export type PlayerCombat = {
     name: string;
     initiative: number;
     initiativeRolled: boolean;
+    conditions?: string;
     mine: boolean;
     isAgent: boolean;
     threatId?: string;

@@ -1,3 +1,4 @@
+import { combatSkillAttribute } from "./combat-metadata";
 import { protectionStats } from "./sheet-passives";
 import { passivePowerContributions, fixedBonus } from "./power-effects";
 import { ALTERNATE_FACE_ENABLED } from "./features";
@@ -185,14 +186,15 @@ export function participantFromAgent(
     pv: face.resources.pv,
     maxPv: maximums(face).pv,
     hidden: false,
-    conditions: face.conditions.join(", "),
+    conditions: "",
     agentId: agent.id,
     playerAccess: true,
     face: alternate ? "alternate" : "main",
     defense: agentDefense(face),
     protectionDefenseAtJoin: protectionStats(face).defense,
     monstrousDefenseAtJoin: monstrousDefense(face),
-    initiativeAttribute: effectiveAttributes(face).AGI,
+    initiativeAttribute:
+      effectiveAttributes(face)[combatSkillAttribute(face, "Iniciativa")],
     initiativeBonus:
       skillBonus(face, "Iniciativa").total +
       fixedBonus(
