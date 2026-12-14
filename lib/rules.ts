@@ -326,18 +326,19 @@ export function die(sides: number) {
 export function check(attribute: number, bonus = 0, roll = die) {
   if (
     !Number.isInteger(attribute) ||
-    attribute < 0 ||
+    attribute < -998 ||
     attribute > 1000 ||
     !Number.isFinite(bonus)
   )
-    throw Error(
-      "A rolagem aceita de 0 a 1.000 dados de atributo e bônus finito.",
-    );
-  const dice = Array.from({ length: attribute || 2 }, () => roll(20));
+    throw Error("A rolagem aceita até 1.000 dados e um bônus finito.");
+  const dice = Array.from(
+    { length: attribute > 0 ? attribute : 2 - attribute },
+    () => roll(20),
+  );
   return {
     dice,
-    total: (attribute === 0 ? Math.min(...dice) : Math.max(...dice)) + bonus,
-    expression: `${attribute || 2}d20 (${attribute === 0 ? "menor" : "maior"}) ${bonus >= 0 ? "+" : ""}${bonus}`,
+    total: (attribute <= 0 ? Math.min(...dice) : Math.max(...dice)) + bonus,
+    expression: `${dice.length}d20 (${attribute <= 0 ? "menor" : "maior"}) ${bonus >= 0 ? "+" : ""}${bonus}`,
   };
 }
 export function damage(expression: string, roll = die) {

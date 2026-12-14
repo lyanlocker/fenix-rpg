@@ -264,3 +264,28 @@ test("the player projection retains two standards after upkeep and does not appl
   assert.doesNotMatch(html, /Sustentar · 1/);
   assert.doesNotMatch(html, /<fieldset disabled/);
 });
+
+test("as armas ficam visíveis como botões na aba Padrão, inclusive fora do turno", async () => {
+  const { bookCatalog } = await import("../lib/books");
+  const a = newAgent("Ocultista de ensaio");
+  a.nex = 55;
+  a.className = "Ocultista";
+  a.inventory = bookCatalog.filter((i) =>
+    ["legacy-core-012", "legacy-core-023", "legacy-core-032"].includes(i.id),
+  );
+  a.conditions = ["Abalado"];
+  for (const mine of [true, false]) {
+    const html = renderToStaticMarkup(
+      createElement(CombatArena, {
+        combat: view(mine),
+        agent: a,
+        busy: false,
+        error: "",
+        onCommand: () => {},
+      }),
+    );
+    for (const w of a.inventory)
+      assert.ok(html.includes("<strong>" + w.name + "</strong>"), w.name);
+    assert.match(html, /Condições ativas/);
+  }
+});

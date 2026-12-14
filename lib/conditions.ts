@@ -201,3 +201,125 @@ export const conditionDefinitions: ConditionDefinition[] = [
 export const conditionByName = new Map(
   conditionDefinitions.map((condition) => [condition.name, condition]),
 );
+
+export type ConditionTest = {
+  attribute?: string;
+  skill?: string;
+  attack?: "melee" | "ranged" | "other";
+};
+
+export function activeConditions(
+  sheet: readonly string[] = [],
+  encounter = "",
+) {
+  return [
+    ...new Set(
+      [...sheet, ...encounter.split(",")].map((s) => s.trim()).filter(Boolean),
+    ),
+  ];
+}
+
+// Livro de Regras, p. 313: when conditions overlap on one statistic,
+// apply the strongest penalty. Fear exposure and power modifiers are separate.
+export function conditionDicePenalty(
+  names: readonly string[],
+  test: ConditionTest = {},
+) {
+  let penalty = 0;
+  for (const name of names) {
+    const physical = ["FOR", "AGI", "VIG"].includes(test.attribute || "");
+    const mental = ["INT", "PRE"].includes(test.attribute || "");
+    switch (name) {
+      case "Abalado":
+        penalty = Math.max(penalty, 1);
+        break;
+      case "Apavorado":
+        if (test.skill || test.attack) return 2;
+        break;
+      case "Fraco":
+      case "Fatigado":
+        if (physical) penalty = Math.max(penalty, 1);
+        break;
+      case "Debilitado":
+      case "Exausto":
+        if (physical) return 2;
+        break;
+      case "Frustrado":
+        if (mental) penalty = Math.max(penalty, 1);
+        break;
+      case "Esmorecido":
+        if (mental) return 2;
+        break;
+      case "Agarrado":
+      case "Enredado":
+        if (test.attack) penalty = Math.max(penalty, 1);
+        if (name === "Agarrado" && test.skill === "Reflexos")
+          penalty = Math.max(penalty, 1);
+        break;
+      case "Caído":
+        if (test.attack === "melee") return 2;
+        break;
+      case "Cego":
+        if (
+          test.skill &&
+          (test.attribute === "AGI" || test.attribute === "FOR")
+        )
+          return 2;
+        if (test.skill === "Reflexos") penalty = Math.max(penalty, 1);
+        break;
+      case "Atordoado":
+      case "Desprevenido":
+      case "Surpreendido":
+        if (test.skill === "Reflexos") penalty = Math.max(penalty, 1);
+        break;
+      case "Ofuscado":
+        if (test.attack || test.skill === "Percepção")
+          penalty = Math.max(penalty, 1);
+        break;
+      case "Fascinado":
+        if (test.skill === "Percepção") return 2;
+        break;
+      case "Surdo":
+        if (test.skill === "Iniciativa") return 2;
+        break;
+    }
+  }
+  return penalty;
+}
+export function helpless(names: readonly string[]) {
+  return names.some((c) =>
+    ["Indefeso", "Inconsciente", "Paralisado", "Petrificado"].includes(c),
+  );
+}
+export function unableToAct(names: readonly string[]) {
+  return names.some((c) =>
+    [
+      "Morto",
+      "Inconsciente",
+      "Atordoado",
+      "Pasmo",
+      "Surpreendido",
+      "Petrificado",
+    ].includes(c),
+  );
+}
+export function conditionDefensePenalty(names: readonly string[]) {
+  if (helpless(names)) return 10;
+  if (
+    names.some((c) =>
+      [
+        "Desprevenido",
+        "Agarrado",
+        "Atordoado",
+        "Cego",
+        "Surpreendido",
+      ].includes(c),
+    )
+  )
+    return 5;
+  return names.some((c) =>
+    ["Vulnerável", "Enredado", "Fatigado", "Exausto"].includes(c),
+  )
+    ? 2
+    : 0;
+}

@@ -79,13 +79,21 @@ const firearms = new Set([
   "Bazuca",
   "Lança-chamas",
   "Arcabuz dos Moretti",
+  "Metralhadora",
+  "Revólver compacto",
+  "Pistola pesada",
+  "Espingarda de cano duplo",
+  "Fuzil alheio",
 ]);
 
+// A renamed catalog weapon keeps its original group on older sheets.
+const firearmIds = new Set(["legacy-core-011","legacy-core-012","legacy-core-013","legacy-core-029","legacy-core-030","legacy-core-031","legacy-core-032","legacy-core-033","legacy-core-034","legacy-core-035","book-199e3a98f553b875","legacy-sah-003","legacy-sah-010","legacy-sah-011","legacy-sah-par-018"]);
 export function weaponType(item: Item): WeaponType {
   if (item.weaponType) return item.weaponType;
   if (/^instrumento\s+el[eé]trico\s+de\s+combate/i.test(item.name))
     return "Disparo";
-  if (firearms.has(item.name)) return "Arma de fogo";
+  if (firearmIds.has(item.catalogId || item.id) || firearms.has(item.name))
+    return "Arma de fogo";
   if (item.attackSkill === "Pontaria") return "Disparo";
   return "Corpo a corpo";
 }

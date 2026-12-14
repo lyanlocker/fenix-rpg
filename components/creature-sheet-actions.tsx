@@ -97,6 +97,7 @@ export default function CreatureSheetActions({
     expression: string,
     damage = false,
     applyDamage = false,
+    testAttack?: "melee" | "ranged" | "other",
   ) {
     if (!expression || (!damage && !isPool(expression))) {
       setLabel(name);
@@ -108,6 +109,7 @@ export default function CreatureSheetActions({
     void send({
       kind: "creatureRoll",
       note: name.slice(0, 300),
+      testAttack,
       ...creatureDice(expression, damage),
       ...(applyDamage ? { applyDamage: true } : {}),
     });
@@ -267,7 +269,19 @@ export default function CreatureSheetActions({
                 <button
                   type="button"
                   disabled={disabled}
-                  onClick={() => roll("Ataque · " + a.name, a.test)}
+                  onClick={() =>
+                    roll(
+                      "Ataque · " + a.name,
+                      a.test,
+                      false,
+                      false,
+                      /distância/i.test(a.name)
+                        ? "ranged"
+                        : /corpo a corpo/i.test(a.name)
+                          ? "melee"
+                          : "other",
+                    )
+                  }
                 >
                   Atacar · {a.test || "informar dados"}
                 </button>

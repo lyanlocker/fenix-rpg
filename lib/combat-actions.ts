@@ -61,6 +61,7 @@ export type Budget = {
   attackCount?: number;
   latestAttackId?: string;
   ended: boolean;
+  spentNonFreeAction?: boolean;
 };
 export type CombatEffect = {
   fear?: import("./fear").FearExposure;
@@ -138,6 +139,7 @@ export type CombatCommand = {
     | "ritualSave";
   afterId?: string;
   attackDice?: string;
+  testAttack?: "melee" | "ranged" | "other";
   attackMode?: AttackMode;
   resistance?: { save: "Fortitude" | "Reflexos" | "Vontade"; dc: number };
   applyDamage?: boolean;
@@ -582,7 +584,7 @@ export function combatOptions(
     if (item.kind === "Arma") {
       options.push({
         ...base,
-        action: executionCost(item.execution) || "standard",
+        action: executionCost(stored.execution) || "standard",
         effect: "attack",
         target: "any",
       });

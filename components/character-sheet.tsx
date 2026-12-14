@@ -44,6 +44,14 @@ import {
   type Item,
   type Resource,
 } from "@/lib/rules";
+import {
+  activeConditions,
+  conditionDicePenalty,
+  helpless,
+  conditionDefensePenalty,
+} from "@/lib/conditions";
+import { weaponType } from "@/lib/weapon-modifications";
+import { attributeForAttack } from "@/lib/power-effects";
 import { fearAttributes, fearLoss } from "@/lib/fear";
 import { attributeNames } from "@/lib/creation";
 import type { Roll } from "@/lib/model";
@@ -252,10 +260,27 @@ export default function CharacterSheet({ id }: { id: string }) {
     );
   const agent = a,
     max = maximums(a),
-    encounter = game.state.encounters.find(e => e.started && e.campaign_id === a.campaign_id && e.participants.some(p => p.agentId === id)),
-    participant = encounter?.participants.find(p => p.agentId === id),
-    loss = game.access.isPlayer ? (game.sheetFear?.id === id ? game.sheetFear.loss : 0) : fearLoss(encounter?.combat?.effects, participant?.id),
+    encounter = game.state.encounters.find(
+      (e) =>
+        e.started &&
+        e.campaign_id === a.campaign_id &&
+        e.participants.some((p) => p.agentId === id),
+    ),
+    participant = encounter?.participants.find((p) => p.agentId === id),
+    loss = game.access.isPlayer
+      ? game.sheetFear?.id === id
+        ? game.sheetFear.loss
+        : 0
+      : fearLoss(encounter?.combat?.effects, participant?.id),
     effective = fearAttributes(a, loss),
+    conditions = activeConditions(
+      a.conditions,
+      game.access.isPlayer
+        ? game.sheetFear?.id === id
+          ? game.sheetFear.conditions
+          : undefined
+        : participant?.conditions,
+    ),
     kind: Item["kind"] =
       section === "Armas"
         ? "Arma"
@@ -302,10 +327,23 @@ export default function CharacterSheet({ id }: { id: string }) {
     setSection("Resumo");
     setResult(null);
   }
-  function test(s: string, bonus = 0, label = s) {
+  function test(s: string, bonus = 0, label = s, weapon?: Item) {
+    if (s === "Reflexos" && helpless(conditions)) {
+      game.setNotice("Falha automática em Reflexos pela condição Indefeso.");
+      return;
+    }
+    const attribute = weapon
+      ? attributeForAttack(agent, weapon)
+      : combatSkillAttribute(agent, s);
+    const attack = weapon
+      ? weaponType(weapon) === "Corpo a corpo"
+        ? "melee"
+        : "ranged"
+      : undefined;
     void roll(
       label,
-      effective[combatSkillAttribute(agent,s)],
+      effective[attribute] -
+        conditionDicePenalty(conditions, { attribute, skill: s, attack }),
       skillBonus(agent, s).total + bonus,
     );
   }
@@ -546,7 +584,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                     key={k}
                     disabled={busy}
                     aria-label={"Rolar " + attributeNames[k]}
-                    onClick={() => void roll(attributeNames[k], effective[k])}
+                    onClick={() => void roll(attributeNames[k], effective[k]-conditionDicePenalty(conditions,{attribute:k}))}
                   >
                     <span>{k}</span>
                     <strong>{effective[k]}</strong>
@@ -567,12 +605,12 @@ export default function CharacterSheet({ id }: { id: string }) {
               <div className="defenses">
                 <div>
                   Defesa
-                  <strong>{agentDefense(a)}</strong>
+                  <strong>{(agentDefense(a)-conditionDefensePenalty(conditions))}</strong>
                 </div>
                 <div>
                   Esquiva
                   <strong>
-                    {agentDefense(a) + skillBonus(a, "Reflexos").total}
+                    {(agentDefense(a)-conditionDefensePenalty(conditions)) + skillBonus(a, "Reflexos").total}
                   </strong>
                 </div>
                 <div>
@@ -630,7 +668,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                 maximums={max}
                 busy={busy}
                 onAttribute={(key) =>
-                  void roll(attributeNames[key], effective[key])
+                  void roll(attributeNames[key], effective[key]-conditionDicePenalty(conditions,{attribute:key}))
                 }
                 onSkill={(name) => test(name)}
                 onPortrait={(portrait) => save({ portrait })}
@@ -701,7 +739,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                         <span>{s}</span>
                         <small>
                           {combatSkillAttribute(a, s)}{" "}
-                          {effective[combatSkillAttribute(a, s)]}
+                          {effective[combatSkillAttribute(a, s)]-conditionDicePenalty(conditions,{attribute:combatSkillAttribute(a,s),skill:s})}
                         </small>
                         <b>
                           {skillBonus(a, s).total >= 0 ? "+" : ""}
@@ -914,7 +952,7 @@ export default function CharacterSheet({ id }: { id: string }) {
                                 test(
                                   i.attackSkill || "Luta",
                                   weaponAttackBonus(i),
-                                  "Ataque · " + i.name,
+                                  "Ataque · " + i.name,i,
                                 )
                               }
                             >
@@ -1110,7 +1148,23 @@ export default function CharacterSheet({ id }: { id: string }) {
                               const key=a.determination?"pd":"pe";
                               if(a.resources[key]<effect.cost) throw Error("Recurso insuficiente.");
                               const extra = effect.bonusDie ? await game.roll(a,i.name+" · bônus",1,0,effect.bonusDie,false,null,sharedToken || undefined) : undefined;
-                              const result=await game.roll(a,i.name+" · "+skill,effective[combatSkillAttribute(a,skill)] + (effect.pool || 0),skillBonus(a,skill).total+effect.bonus+(extra?.total || 0),"",false,null,sharedToken || undefined);
+                              const result = await game.roll(
+                                a,
+                                i.name + " · " + skill,
+                                effective[combatSkillAttribute(a, skill)] -
+                                  conditionDicePenalty(conditions, {
+                                    attribute: combatSkillAttribute(a, skill),
+                                    skill,
+                                  }) +
+                                  (effect.pool || 0),
+                                skillBonus(a, skill).total +
+                                  effect.bonus +
+                                  (extra?.total || 0),
+                                "",
+                                false,
+                                null,
+                                sharedToken || undefined,
+                              );
                               if(effect.cost) await changeResource(key,-effect.cost);
                               setResult(result);
                             })}>{skill} +{effect.bonusDie || (effect.pool ? effect.pool + "d20" : effect.bonus)}{effect.cost ? " · "+effect.cost+" "+(a.determination?"PD":"PE") : ""}</button>)}

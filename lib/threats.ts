@@ -97,7 +97,7 @@ export function parseThreatTest(expression: string) {
   if (!m || +m[2] < 1 || +m[2] > 10)
     throw Error("Este teste exige consulta à referência de regras.");
   return {
-    attribute: m[1] ? 0 : +m[2],
+    attribute: m[1] ? 2 - Number(m[2]) : +m[2],
     bonus: (m[3] === "-" ? -1 : 1) * +(m[4] || 0),
   };
 }

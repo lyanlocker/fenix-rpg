@@ -1306,3 +1306,82 @@ test("Medo conserva bônus e usa o menor de exatamente dois d20 no piso zero", (
   }
   assert.equal(adjustedAttackPool("2d20+10","lowest",0,3).expression,"2d20+10");
 });
+
+test("o revólver legado do ocultista usa ação padrão, Pontaria e condições atuais da ficha", () => {
+  const { c, a, pa, pb } = setup();
+  a.nex = 55;
+  a.className = "Ocultista";
+  a.track = "Baralho de Tarô";
+  const revolver = item("Revólver", "Arma", {
+    catalogId: "legacy-core-012",
+    attackSkill: "Pontaria",
+    damage: "2d6",
+    critical: "19/x3",
+  });
+  a.inventory = [revolver];
+  a.attributes.AGI = 3;
+  a.conditions = ["Abalado", "Caído"];
+  pa.conditions = "Abalado";
+  const option = combatOptions(a).find((o) => o.id === revolver.id);
+  assert.equal(option?.action, "standard");
+  assert.equal(option?.effect, "attack");
+  const attack = apply(c, {
+    kind: "use",
+    optionId: revolver.id,
+    targetIds: [pb.id],
+  }).event;
+  assert.equal(attack.rolls[0].dice.length, 2);
+  assert.equal(attack.pending, "damage");
+  const damage = apply(c, {
+    kind: "damage",
+    eventId: attack.id,
+    damageDice: "2d6",
+  }).event;
+  assert.equal(damage.rolls[0].dice.length, 2);
+  newTurn(c);
+  pa.conditions = "";
+  c.encounter.participants[0].conditions = "";
+  a.conditions = ["Debilitado"];
+  const edited = apply(c, {
+    kind: "use",
+    optionId: revolver.id,
+    targetIds: [pb.id],
+    attackDice: "2d20+5",
+  }).event;
+  assert.match(edited.rolls[0].expression, /2d20 \(menor\)/);
+  assert.equal(edited.rolls[0].total, 25);
+});
+test("atualização da ficha durante a cena entra e sai do próximo teste", () => {
+  const { c, a } = setup();
+  a.attributes.INT = 3;
+  a.conditions = ["Frustrado", "Abalado"];
+  const skill = () =>
+    apply(c, {
+      kind: "use",
+      optionId: "custom:free",
+      skill: "Investigação",
+      note: "Procurar pistas",
+    }).event.rolls[0];
+  assert.equal(skill().dice.length, 2);
+  a.conditions = ["Esmorecido"];
+  assert.equal(skill().dice.length, 1);
+  a.conditions = [];
+  assert.equal(skill().dice.length, 3);
+});
+test("Enjoado impede a segunda ação e Pasmo ainda pode encerrar o turno", () => {
+  const { c, a } = setup();
+  a.conditions = ["Enjoado"];
+  apply(c, { kind: "use", optionId: "move" });
+  assert.throws(
+    () =>
+      apply(c, {
+        kind: "use",
+        optionId: "custom:standard",
+        note: "Ação de ensaio",
+      }),
+    /Enjoado/,
+  );
+  a.conditions = ["Pasmo"];
+  assert.throws(() => apply(c, { kind: "use", optionId: "free" }), /condição/);
+  assert.equal(apply(c, { kind: "end" }).event.label, "Encerrar turno");
+});

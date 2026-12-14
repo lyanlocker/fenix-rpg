@@ -1,3 +1,4 @@
+import { activeConditions, conditionDefensePenalty } from "./conditions";
 import { sheetInventory } from "./books";
 import { protectionStats } from "./sheet-passives";
 import {
@@ -289,24 +290,37 @@ export function attributeForAttack(
     skillAttributes[item.attackSkill]
   )
     return combatSkillAttribute(a, item.attackSkill);
-  return item.attackSkill === "Pontaria" ||
-    !melee ||
-    (agile && attr.AGI > attr.FOR)
-    ? "AGI"
-    : "FOR";
+  const original =
+    item.attackSkill === "Pontaria" || !melee || (agile && attr.AGI > attr.FOR)
+      ? "AGI"
+      : "FOR";
+  return combatSkillAttribute(
+    a,
+    item.attackSkill || (melee ? "Luta" : "Pontaria"),
+    original,
+  );
 }
 
 export function combatDefense(
   a: Agent,
   e: Encounter,
-  p: Pick<Participant, "id" | "defense" | "protectionDefenseAtJoin" | "monstrousDefenseAtJoin">,
+  p: Pick<
+    Participant,
+    "id" | "defense" | "protectionDefenseAtJoin" | "monstrousDefenseAtJoin"
+  > & { conditions?: string },
 ) {
   const modifiers = powerContributions(a, e, p);
   const base =
-    p.defense === undefined ? agentDefense(a) : p.defense + protectionStats(a).defense - (p.protectionDefenseAtJoin || 0)
-      + monstrousDefense(a) - (p.monstrousDefenseAtJoin || 0);
+    p.defense === undefined
+      ? agentDefense(a)
+      : p.defense +
+        protectionStats(a).defense -
+        (p.protectionDefenseAtJoin || 0) +
+        monstrousDefense(a) -
+        (p.monstrousDefenseAtJoin || 0);
   return (
-    base +
+    base -
+    conditionDefensePenalty(activeConditions(a.conditions, p.conditions)) +
     fixedBonus(modifiers, "defense", a) +
     fixedBonus(modifiers, "attribute", a, undefined, "AGI")
   );
@@ -314,11 +328,12 @@ export function combatDefense(
 /** Threats have no Agent sheet; known flat defense effects still apply. */
 export function combatThreatDefense(
   e: Encounter,
-  p: Pick<Participant, "id" | "defense">,
+  p: Pick<Participant, "id" | "defense"> & { conditions?: string },
 ) {
   if (p.defense === undefined) return undefined;
   return (
-    p.defense +
+    p.defense -
+    conditionDefensePenalty(activeConditions([], p.conditions)) +
     (e.combat?.effects || [])
       .filter(
         (effect) => effect.targetId === p.id && powerEffectActive(effect, e),
